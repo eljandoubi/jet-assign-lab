@@ -119,35 +119,125 @@ FAULTS = [
     ),
     ("slots.py", "others = real[inside] & ~member", "others = real[inside]"),
     ("slots.py", "btag[real[:, i], i].mean()", "btag[:, i].mean()"),
+    # faults found by the second independent review
+    (
+        "physics.py",
+        "        mass,\n        pt,\n        dr,\n",
+        "        pt,\n        mass,\n        dr,\n",
+    ),
+    ("verdict.py", "REGISTERED_SEEDS = (0, 1, 2)", "REGISTERED_SEEDS = (0, 1, 3)"),
+    ("verdict.py", '"H2": 0.03', '"H2": 0.003'),
+    (
+        "scripts/ensemble.py",
+        "mean_prob = total / len(member_scores)",
+        "mean_prob = prob",
+    ),
+    (
+        "scripts/finetune.py",
+        "valid_events = subset(labelled, study.valid_rows)",
+        "valid_events = subset(labelled, study.pool_rows[:2000])",
+    ),
+    # the tie-safe bins, the unrankable truth, the attainable chance, the fitted
+    # constant, the stored width and the normaliser fitted on the labelled events
+    (
+        "metrics.py",
+        'label = bin_of_position[np.searchsorted(ranked, ranked, side="left")]',
+        "label = bin_of_position",
+    ),
+    (
+        "metrics.py",
+        "rankable = (truth >= 0) & legal[events, safe]",
+        "rankable = truth >= 0",
+    ),
+    (
+        "assign.py",
+        "1.0 / legal_counts(n_jets, n_max), 0.0)",
+        "1.0 / legal_counts(n_jets, n_max), 1.0)",
+    ),
+    (
+        "train.py",
+        "return per_event.mean(dim=0, dtype=torch.float64).float()",
+        "return ((x * real[..., None]).sum(dim=(0, 1)) / real.sum()).float()",
+    ),
+    (
+        "train.py",
+        "fitted += ((constant - target) ** 2).mean(dim=-1).sum().item()",
+        "fitted += ((target) ** 2).mean(dim=-1).sum().item()",
+    ),
+    (
+        "study.py",
+        "if requested is not None and requested != stored:",
+        "if requested is None and requested != stored:",
+    ),
+    ("scripts/prepare.py", "write_prepared(args.out, n_max)", "pass"),
+    (
+        "scripts/finetune.py",
+        "normaliser = labelled_normaliser(study, budget, run.seed)",
+        "normaliser = study.normaliser",
+    ),
+    (
+        "scripts/finetune.py",
+        "valid_run = make_data(valid_events, table, normaliser)",
+        "valid_run = valid",
+    ),
+    (
+        "scripts/evaluate.py",
+        'if record.get("normaliser") != "labelled":',
+        'if record.get("normaliser") == "labelled":',
+    ),
+    (
+        "scripts/evaluate.py",
+        "exact = registered(shuffled)[:, 0]",
+        "exact = shuffled[0][:, 0]",
+    ),
+    (
+        "scripts/evaluate.py",
+        '"attainable": interval(exact - attainable, n_boot),',
+        '"attainable": interval(exact - chance, n_boot),',
+    ),
 ]
 TESTS = {
-    "assign.py": "tests/test_assign.py",
-    "physics.py": "tests/test_physics.py",
-    "data.py": "tests/test_data.py",
-    "metrics.py": "tests/test_metrics.py",
-    "baselines.py": "tests/test_baselines.py",
-    "splits.py": "tests/test_splits.py",
-    "train.py": "tests/test_train.py",
-    "model.py": "tests/test_model.py",
-    "verdict.py": "tests/test_verdict.py",
-    "slots.py": "tests/test_slots.py",
+    "assign.py": ("tests/test_assign.py",),
+    "physics.py": ("tests/test_physics.py",),
+    "data.py": ("tests/test_data.py",),
+    "metrics.py": ("tests/test_metrics.py",),
+    "baselines.py": ("tests/test_baselines.py",),
+    "splits.py": ("tests/test_splits.py",),
+    "train.py": ("tests/test_train.py",),
+    "model.py": ("tests/test_model.py",),
+    "verdict.py": ("tests/test_verdict.py", "tests/test_evaluate.py"),
+    "slots.py": ("tests/test_slots.py",),
+    "study.py": ("tests/test_study.py", "tests/test_finetune.py"),
+    "scripts/ensemble.py": ("tests/test_ensemble.py",),
+    "scripts/evaluate.py": ("tests/test_evaluate.py",),
+    "scripts/finetune.py": ("tests/test_finetune.py",),
+    "scripts/prepare.py": ("tests/test_prepare.py",),
 }
+COPIED = ("src", "scripts", "tests", "docs")
 
 
-def run_tests(source: Path, test_file: str) -> int:
+def source_file(root: Path, name: str) -> Path:
+    """A script when the name starts with scripts/, else a module of the package."""
+    if name.startswith("scripts/"):
+        return root / name
+    return root / "src" / "jetassign" / name
+
+
+def run_tests(source: Path, test_files) -> int:
     env = {**os.environ, "PYTHONPATH": str(source / "src")}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     where = subprocess.run(
         [sys.executable, "-c", "import jetassign; print(jetassign.__file__)"],
         capture_output=True,
         text=True,
         env=env,
-        cwd=ROOT,
+        cwd=source,
         check=True,
     ).stdout.strip()
     assert where.startswith(str(source)), f"tests would import {where}"
     command = [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider"]
     result = subprocess.run(
-        [*command, test_file], env=env, cwd=ROOT, capture_output=True, text=True
+        [*command, *test_files], env=env, cwd=source, capture_output=True, text=True
     )
     return result.returncode
 
@@ -160,8 +250,13 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as scratch:
         for number, (module, old, new) in enumerate(FAULTS, 1):
             copy = Path(scratch) / f"copy{number}"
-            shutil.copytree(ROOT / "src", copy / "src")
-            target = copy / "src" / "jetassign" / module
+            for folder in COPIED:
+                shutil.copytree(
+                    ROOT / folder,
+                    copy / folder,
+                    ignore=shutil.ignore_patterns("__pycache__"),
+                )
+            target = source_file(copy, module)
             text = target.read_text()
             assert text.count(old) == 1, f"{module}: {old!r} found {text.count(old)}"
             target.write_text(text.replace(old, new))
