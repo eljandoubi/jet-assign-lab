@@ -1,0 +1,26 @@
+ 1 assign.py: 'comb(n, 2) * comb(n - 2, 2) // 2' -> 'comb(n, 2) * comb(n - 2, 2)': caught
+ 2 assign.py: 'lookup[third, fourth, first, second] = k' -> 'pass': caught
+ 3 assign.py: '[None, :] < np.asarray(n_jets)' -> '[None, :] <= np.asarray(n_jets)': caught
+ 4 physics.py: '2 * np.pi - dphi' -> 'np.pi - dphi': caught
+ 5 physics.py: 'dr / 3.0' -> 'dr / 2.0': caught
+ 6 data.py: '-jets[..., PT], np.inf' -> 'jets[..., PT], np.inf': caught
+ 7 data.py: 'kept = kept & handle' -> 'kept = kept | handle': caught
+ 8 data.py: 'np.where(slots >= 0, moved, -1)' -> 'moved': caught
+ 9 data.py: 'np.where(real[..., None], scaled, 0.0)' -> 'scaled': caught
+10 metrics.py: '(scores >= scores[events, safe]' -> '(scores > scores[events, safe]': caught
+11 metrics.py: 'np.abs(accuracy - mean_confidence)' -> '(accuracy - mean_confidence)': caught
+12 metrics.py: 'squared + 1)' -> 'squared)': caught
+13 metrics.py: 'np.argsort(-confidence' -> 'np.argsort(confidence': caught
+14 metrics.py: '.any(axis=2).sum(axis=1)' -> '.any(axis=2).any(axis=1)': caught
+15 metrics.py: 'np.where(legal, scores, -np.inf)' -> 'scores': caught
+16 baselines.py: 'np.abs(mass[:, second] - target)' -> '(mass[:, second] - target)': caught
+17 baselines.py: '-jets[..., BTAG], 1.0' -> 'jets[..., BTAG], 1.0': caught
+18 baselines.py: 'float(np.median(' -> 'float(np.mean(': caught
+19 splits.py: 'truth[rng.permutation(rows)]' -> 'truth[rows]': caught
+20 splits.py: 'order[:budget]' -> 'order[: budget + 1]': caught
+21 train.py: '.masked_fill(pad, 2.0)' -> '': caught
+22 model.py: 'scores.masked_fill(~legal' -> 'scores.masked_fill(legal': caught
+23 model.py: 'first + second, first * second' -> 'first + second, first - second': caught
+24 verdict.py: 'if low >= threshold:' -> 'if low > threshold:': caught
+25 verdict.py: 'if all(high < threshold' -> 'if any(high < threshold': caught
+25 of 25 caught
