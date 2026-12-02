@@ -120,6 +120,23 @@ def test_selective_table_names_its_columns_like_the_other_tables():
     assert lines[3] == "| 0.5 | 80.0 | 80.0 |"
 
 
+def test_calibration_table_gives_the_member_ranges_next_to_the_ensemble():
+    cell = {
+        "single": {"ece": [0.01, 0.02], "brier": [0.5, 0.4]},
+        "ensemble": {
+            "exact": 0.65,
+            "top3": 0.86,
+            "ece": {"mean": 0.03, "low": 0.025, "high": 0.035},
+            "brier": {"mean": 0.474},
+        },
+    }
+    row = report.calibration_table({"cells": {"scratch_n1000": cell}}).splitlines()[2]
+    assert row == (
+        "| scratch, 1,000 labels | 65.0 | 86.0 | 0.010 to 0.020 "
+        "| 0.030 [0.025, 0.035] | 0.400 to 0.500 | 0.474 |"
+    )
+
+
 def test_slot_table_lists_one_row_per_slot():
     lines = report.slots_table({"btag_rate": [0.6, 0.15], "true_share": [0.8, 0.025]})
     assert lines.splitlines()[2:] == ["| 0 | 60.0 | 80.0 |", "| 1 | 15.0 | 2.5 |"]

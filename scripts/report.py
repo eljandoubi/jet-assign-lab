@@ -228,6 +228,7 @@ def calibration_table(ens: dict) -> str:
     for key, cell in ens["cells"].items():
         e, s = cell["ensemble"], cell["single"]
         singles = f"{min(s['ece']):.3f} to {max(s['ece']):.3f}"
+        brier_singles = f"{min(s['brier']):.3f} to {max(s['brier']):.3f}"
         ece = e["ece"]
         brier = e["brier"]["mean"]
         rows.append(
@@ -237,6 +238,7 @@ def calibration_table(ens: dict) -> str:
                 f"{100 * e['top3']:.1f}",
                 singles,
                 f"{ece['mean']:.3f} [{ece['low']:.3f}, {ece['high']:.3f}]",
+                brier_singles,
                 f"{brier:.3f}",
             ]
         )
@@ -246,6 +248,7 @@ def calibration_table(ens: dict) -> str:
         "top-3, %",
         "ECE of members",
         "ECE",
+        "Brier of members",
         "Brier",
     ]
     return table(head, rows)
@@ -323,7 +326,7 @@ def draw(results: Path, ev: dict, ens) -> list[Path]:
     axis.set_xlabel("labelled events")
     axis.set_ylabel("exact assignment accuracy, %")
     axis.set_title("points: mean over seeds, bars: lowest to highest seed", fontsize=9)
-    axis.legend(fontsize=8, loc="lower right")
+    axis.legend(fontsize=8, loc="center right")
     figure.tight_layout()
     paths = [results / "label_budget.png"]
     figure.savefig(paths[0], dpi=100)
