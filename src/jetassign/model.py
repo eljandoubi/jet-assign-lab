@@ -70,7 +70,7 @@ class AssignmentModel(nn.Module):
 
 
 class MaskedJetModel(nn.Module):
-    """Encoder plus a small head that regresses the features of hidden jets."""
+    """Encoder plus a small head that regresses the features of the hidden jet."""
 
     def __init__(self, encoder: JetEncoder, n_features=N_FEATURES):
         super().__init__()
@@ -81,6 +81,8 @@ class MaskedJetModel(nn.Module):
         )
 
     def forward(self, x, pad, hidden):
+        if (hidden.sum(dim=1) != 1).any():
+            raise ValueError("hide exactly one jet per event")
         return self.head(self.encoder(x, pad, hidden))
 
 

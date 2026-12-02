@@ -143,13 +143,11 @@ def fit_assignment(
     return FitResult(best_step, best_loss, history, seconds, os.getloadavg()[0])
 
 
-def hide_jets(pad: torch.Tensor, generator, low: float = 0.2, high: float = 0.3):
-    """Hide 20 to 30 percent of the real jets of each event, at least one."""
-    fraction = low + (high - low) * torch.rand(len(pad), 1, generator=generator)
+def hide_one_jet(pad: torch.Tensor, generator) -> torch.Tensor:
+    """Flag one real jet per event, drawn uniformly among the real jets."""
     draw = torch.rand(pad.shape, generator=generator).masked_fill(pad, 2.0)
-    hidden = draw < fraction
-    empty = ~hidden.any(dim=1)
-    hidden[empty, draw.argmin(dim=1)[empty]] = True
+    hidden = torch.zeros_like(pad)
+    hidden[torch.arange(len(pad)), draw.argmin(dim=1)] = True
     return hidden
 
 
@@ -175,7 +173,7 @@ def pretrain(encoder: JetEncoder, x, pad, steps, batch_size, lr, seed, log_every
     model.train()
     for step in range(1, steps + 1):
         index = torch.from_numpy(rng.integers(0, len(x), batch_size))
-        hidden = hide_jets(pad[index], generator)
+        hidden = hide_one_jet(pad[index], generator)
         loss = masked_loss(model, x[index], pad[index], hidden)
         optimiser.zero_grad(set_to_none=True)
         loss.backward()
@@ -197,19 +195,25 @@ def pretrain(encoder: JetEncoder, x, pad, steps, batch_size, lr, seed, log_every
 
 @torch.no_grad()
 def masked_eval(model: MaskedJetModel, x, pad, seed=0, batch_size=2048) -> dict:
-    """Masked loss with fixed masks, against predicting the normalised mean (zero)."""
+    """Masked loss on fixed masks, against the zero vector and the visible mean."""
     model.eval()
     generator = torch.Generator().manual_seed(seed)
-    learned = constant = count = 0.0
+    learned = constant = visible_mean = count = 0.0
     for start in range(0, len(x), batch_size):
         xb, pb = x[start : start + batch_size], pad[start : start + batch_size]
-        hidden = hide_jets(pb, generator)
-        error = ((model(xb, pb, hidden) - xb) ** 2).mean(dim=-1)[hidden]
-        learned += error.sum().item()
-        constant += (xb[hidden] ** 2).mean(dim=-1).sum().item()
-        count += hidden.sum().item()
+        hidden = hide_one_jet(pb, generator)
+        target = xb[hidden]
+        predicted = model(xb, pb, hidden)[hidden]
+        visible = ~(hidden | pb)
+        total = (xb * visible[..., None]).sum(dim=1)
+        average = total / visible.sum(dim=1, keepdim=True)
+        learned += ((predicted - target) ** 2).mean(dim=-1).sum().item()
+        constant += (target**2).mean(dim=-1).sum().item()
+        visible_mean += ((average - target) ** 2).mean(dim=-1).sum().item()
+        count += len(target)
     return {
         "model": learned / count,
         "constant_mean": constant / count,
+        "visible_mean": visible_mean / count,
         "hidden_jets": int(count),
     }
