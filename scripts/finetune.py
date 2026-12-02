@@ -15,7 +15,7 @@ from jetassign.splits import (
     random_legal_labels,
     shuffle_within_jet_count,
 )
-from jetassign.study import load_study, subset
+from jetassign.study import labelled_normaliser, load_study, subset
 from jetassign.train import build_model, fit_assignment, make_data, predict_scores
 from jetassign.verdict import REGISTERED_SEEDS
 
@@ -39,10 +39,13 @@ class Run:
     lr: float
     labels: str = "true"
     tag: str = ""
+    normaliser: str = "pool"
 
     @property
     def name(self) -> str:
         suffix = "" if self.labels == "true" else f"_{self.labels}"
+        if self.normaliser == "labelled":
+            suffix += "_ownnorm"
         return f"{self.tag}{self.arm}_n{self.budget}_s{self.seed}{suffix}"
 
 
@@ -63,6 +66,11 @@ def plans(arms, lrs: dict) -> dict:
             Run("scratch", "10000", seed, lr_of("scratch"), labels=labels)
             for labels in ("shuffled", "random")
             for seed in REGISTERED_SEEDS
+        ],
+        "normaliser": [
+            Run("scratch", budget, seed, lr_of("scratch"), normaliser="labelled")
+            for budget in ("100", "1000")
+            for seed in range(SEEDS[budget])
         ],
     }
 
@@ -87,8 +95,9 @@ def main() -> None:
     args.results.mkdir(parents=True, exist_ok=True)
 
     study = load_study(args.npz)
-    table, normaliser, labelled = study.table, study.normaliser, study.labelled
-    valid = make_data(subset(labelled, study.valid_rows), table, normaliser)
+    table, labelled = study.table, study.labelled
+    valid_events = subset(labelled, study.valid_rows)
+    valid = make_data(valid_events, table, study.normaliser)
     print("validation", len(valid), "pool", len(study.pool_rows), flush=True)
 
     runs_path = args.results / "finetune_runs.json"
@@ -106,6 +115,10 @@ def main() -> None:
         budget = None if run.budget == "all" else int(run.budget)
         rows = budget_subset(study.pool_rows, budget, run.seed)
         train = subset(labelled, rows)
+        normaliser, valid_run = study.normaliser, valid
+        if run.normaliser == "labelled":
+            normaliser = labelled_normaliser(study, budget, run.seed)
+            valid_run = make_data(valid_events, table, normaliser)
         if run.labels == "shuffled":
             train.truth = shuffle_within_jet_count(train.truth, train.n_jets, run.seed)
         elif run.labels == "random":
@@ -117,16 +130,17 @@ def main() -> None:
         fit = fit_assignment(
             model,
             make_data(train, table, normaliser),
-            valid,
+            valid_run,
             steps,
             batch,
             run.lr,
             every,
             run.seed,
         )
-        scores = predict_scores(model, valid)
+        scores = predict_scores(model, valid_run)
         legal = np.isfinite(scores)
-        exact = float(np.mean(truth_rank(scores, valid.truth.numpy(), legal) == 1))
+        truth = valid_run.truth.numpy()
+        exact = float(np.mean(truth_rank(scores, truth, legal) == 1))
         torch.save(model.state_dict(), args.ckpt / f"{run.name}.pt")
         done[run.name] = {
             "arm": run.arm,
@@ -134,6 +148,7 @@ def main() -> None:
             "seed": run.seed,
             "lr": run.lr,
             "labels": run.labels,
+            "normaliser": run.normaliser,
             "train_events": len(rows),
             "steps": steps,
             "batch": batch,

@@ -10,11 +10,12 @@ from jetassign.assign import AssignmentTable, assignment_table
 from jetassign.data import (
     Labelled,
     Normaliser,
+    fit_normaliser,
     labelled_events,
     load_events,
     load_normaliser,
 )
-from jetassign.splits import split_pool
+from jetassign.splits import budget_subset, split_pool
 
 
 @dataclass
@@ -26,7 +27,6 @@ class Study:
     pool_rows: np.ndarray
 
 
-def subset(labelled: Labelled, rows: np.ndarray) -> Labelled:
 PREPARED = "prepared.json"
 
 
@@ -49,6 +49,7 @@ def prepared_n_max(npz: Path, requested: int | None = None) -> int:
     return stored
 
 
+def subset(labelled: Labelled, rows: np.ndarray) -> Labelled:
     return Labelled(labelled.jets[rows], labelled.n_jets[rows], labelled.truth[rows])
 
 
@@ -59,6 +60,12 @@ def load_study(npz: Path, n_max: int | None = None, n_valid: int = 2000) -> Stud
     labelled = labelled_events(load_events(npz / "hh_train.npz"), table)
     valid_rows, pool_rows = split_pool(labelled.truth, n_valid)
     return Study(table, normaliser, labelled, valid_rows, pool_rows)
+
+
+def labelled_normaliser(study: Study, budget: int | None, seed: int) -> Normaliser:
+    """Standardisation fitted on the labelled events of one run and nothing else."""
+    train = subset(study.labelled, budget_subset(study.pool_rows, budget, seed))
+    return fit_normaliser(train.jets, train.n_jets)
 
 
 def load_test(npz: Path, table: AssignmentTable) -> Labelled:

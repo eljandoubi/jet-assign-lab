@@ -2,9 +2,18 @@ import numpy as np
 import pytest
 
 from jetassign.assign import assignment_table, truth_index
-from jetassign.data import Events, fit_normaliser, save_events, save_normaliser
+from jetassign.data import (
+    Events,
+    Labelled,
+    fit_normaliser,
+    save_events,
+    save_normaliser,
+)
 from jetassign.metrics import headline, load_outcomes, outcomes, save_outcomes
+from jetassign.physics import PT
 from jetassign.study import (
+    Study,
+    labelled_normaliser,
     load_study,
     load_test,
     prepared_n_max,
@@ -107,3 +116,28 @@ def test_prepared_events_without_a_stored_width_are_refused(tmp_path):
     (tmp_path / "prepared.json").unlink()
     with pytest.raises(FileNotFoundError, match="prepare.py"):
         load_study(tmp_path, n_valid=1)
+
+
+def test_the_labelled_normaliser_uses_the_events_of_the_run_and_no_other():
+    jets = np.zeros((3, 4, 5), dtype=np.float32)
+    jets[0, :2, PT], jets[1, :2, PT], jets[2, :2, PT] = (
+        [np.e, np.e**3],
+        [np.e, np.e**3],
+        [1e6, 1e6],
+    )
+    labelled = Labelled(jets, np.full(3, 2), np.zeros(3, dtype=np.int64))
+    table = assignment_table(4)
+    study = Study(
+        table,
+        fit_normaliser(jets, labelled.n_jets),
+        labelled,
+        np.array([2]),
+        np.array([0, 1]),
+    )
+    own = labelled_normaliser(study, 2, seed=0)
+    # log pt is 1 and 3 in the two labelled events and 13.8 in the validation event
+    assert own.mean[0] == pytest.approx(2.0, abs=1e-5)
+    assert own.std[0] == pytest.approx(1.0, abs=1e-5)
+    assert study.normaliser.mean[0] > 5.0
+    all_labels = labelled_normaliser(study, None, seed=1)
+    assert all_labels.mean[0] == pytest.approx(own.mean[0])
