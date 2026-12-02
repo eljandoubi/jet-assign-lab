@@ -10,7 +10,11 @@ import torch
 
 from jetassign.metrics import truth_rank
 from jetassign.model import count_parameters
-from jetassign.splits import budget_subset, shuffle_within_jet_count
+from jetassign.splits import (
+    budget_subset,
+    random_legal_labels,
+    shuffle_within_jet_count,
+)
 from jetassign.study import load_study, subset
 from jetassign.train import build_model, fit_assignment, make_data, predict_scores
 
@@ -31,12 +35,12 @@ class Run:
     budget: str
     seed: int
     lr: float
-    shuffled: bool = False
+    labels: str = "true"
     tag: str = ""
 
     @property
     def name(self) -> str:
-        suffix = "_shuffled" if self.shuffled else ""
+        suffix = "" if self.labels == "true" else f"_{self.labels}"
         return f"{self.tag}{self.arm}_n{self.budget}_s{self.seed}{suffix}"
 
 
@@ -60,7 +64,10 @@ def plans(arms, lrs: dict) -> dict:
             for arm in arms
             if arm == "scratch" or budget == "1000"
         ],
-        "control": [Run("scratch", "10000", 0, lr_of("scratch"), shuffled=True)],
+        "control": [
+            Run("scratch", "10000", 0, lr_of("scratch"), labels=labels)
+            for labels in ("shuffled", "random")
+        ],
         "variant": [
             Run("pretrained_hh", budget, seed, lr_of("pretrained_hh"))
             for budget in ("100", "1000")
@@ -103,8 +110,10 @@ def main() -> None:
         budget = None if run.budget == "all" else int(run.budget)
         rows = budget_subset(study.pool_rows, budget, run.seed)
         train = subset(labelled, rows)
-        if run.shuffled:
+        if run.labels == "shuffled":
             train.truth = shuffle_within_jet_count(train.truth, train.n_jets, run.seed)
+        elif run.labels == "random":
+            train.truth = random_legal_labels(train.n_jets, table, run.seed)
         encoder = None
         if run.arm in ENCODERS:
             path = args.ckpt / f"encoder_{ENCODERS[run.arm]}.pt"
@@ -129,7 +138,7 @@ def main() -> None:
             "budget": run.budget,
             "seed": run.seed,
             "lr": run.lr,
-            "shuffled": run.shuffled,
+            "labels": run.labels,
             "train_events": len(rows),
             "steps": steps,
             "batch": batch,
