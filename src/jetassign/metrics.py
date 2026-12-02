@@ -33,13 +33,16 @@ def correct_pairs(pred: np.ndarray, truth: np.ndarray, table: AssignmentTable):
     return np.where(truth >= 0, hits, 0)
 
 
-def brier_score(prob: np.ndarray, truth: np.ndarray) -> float:
-    """Squared error of the posterior against the one-hot truth, mean over events."""
+def brier_per_event(prob: np.ndarray, truth: np.ndarray) -> np.ndarray:
+    """Squared error of the posterior against the one-hot truth, for each event."""
     events = np.arange(len(prob))
     squared = (prob**2).sum(axis=1)
     on_truth = prob[events, np.where(truth >= 0, truth, 0)]
-    error = np.where(truth >= 0, squared - 2 * on_truth + 1, squared + 1)
-    return float(error.mean())
+    return np.where(truth >= 0, squared - 2 * on_truth + 1, squared + 1)
+
+
+def brier_score(prob: np.ndarray, truth: np.ndarray) -> float:
+    return float(brier_per_event(prob, truth).mean())
 
 
 def equal_mass_bins(confidence: np.ndarray, n_bins: int) -> list[np.ndarray]:
@@ -83,6 +86,18 @@ def bootstrap_ci(
     return float(statistic(values)), float(low), float(high)
 
 
+def bootstrap_means(values, n_boot: int = 2000, seed: int = 0, level: float = 0.95):
+    """Column means with percentile intervals; every column shares the resamples."""
+    values = np.asarray(values, dtype=float)
+    rng = np.random.default_rng(seed)
+    n = len(values)
+    stats = np.empty((n_boot, values.shape[1]))
+    for b in range(n_boot):
+        stats[b] = values[rng.integers(0, n, n)].mean(axis=0)
+    low, high = np.percentile(stats, [50 * (1 - level), 50 * (1 + level)], axis=0)
+    return values.mean(axis=0), low, high
+
+
 @dataclass
 class Outcomes:
     """Per-event results of one method: rank of the truth, true pairs, confidence."""
@@ -108,6 +123,15 @@ def outcomes(scores, truth, legal, table: AssignmentTable) -> Outcomes:
     return Outcomes(
         truth_rank(scores, truth, legal),
         correct_pairs(scores.argmax(axis=1), truth, table),
+        prob.max(axis=1),
+    )
+
+
+def outcomes_from_posterior(prob, truth, legal, table: AssignmentTable) -> Outcomes:
+    """Outcomes of a posterior given directly, such as an ensemble mean."""
+    return Outcomes(
+        truth_rank(prob, truth, legal),
+        correct_pairs(prob.argmax(axis=1), truth, table),
         prob.max(axis=1),
     )
 

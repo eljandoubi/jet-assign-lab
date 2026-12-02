@@ -4,9 +4,12 @@ import pytest
 from jetassign.assign import assignment_table, truth_index
 from jetassign.metrics import (
     bootstrap_ci,
+    bootstrap_means,
+    brier_per_event,
     brier_score,
     correct_pairs,
     expected_calibration_error,
+    outcomes_from_posterior,
     posterior,
     reliability,
     selective_accuracy,
@@ -114,3 +117,27 @@ def test_bootstrap_is_reproducible_for_a_seed():
     values = np.random.default_rng(0).normal(size=100)
     first = bootstrap_ci(values, n_boot=100, seed=4)
     assert first == bootstrap_ci(values, n_boot=100, seed=4)
+
+
+def test_bootstrap_means_matches_the_scalar_bootstrap_column_by_column():
+    values = np.random.default_rng(0).normal(size=(200, 2))
+    mean, low, high = bootstrap_means(values, n_boot=100, seed=2)
+    for column in range(2):
+        expected = bootstrap_ci(values[:, column], n_boot=100, seed=2)
+        got = (mean[column], low[column], high[column])
+        assert got == pytest.approx(expected)
+
+
+def test_brier_per_event_on_hand_made_posteriors():
+    prob = np.array([[0.5, 0.3, 0.2], [0.1, 0.1, 0.8], [0.5, 0.3, 0.2]])
+    truth = np.array([0, 2, -1])
+    assert brier_per_event(prob, truth).tolist() == pytest.approx([0.38, 0.06, 1.38])
+
+
+def test_outcomes_from_a_posterior_rank_by_probability():
+    table = assignment_table(4)
+    prob = np.array([[0.2, 0.5, 0.3]])
+    found = outcomes_from_posterior(prob, np.array([2]), np.ones((1, 3), bool), table)
+    assert found.rank.tolist() == [2]
+    assert found.confidence.tolist() == [0.5]
+    assert found.pairs.tolist() == [0]
