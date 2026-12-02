@@ -7,7 +7,7 @@ from torch import nn
 
 from jetassign.assign import assignment_table, truth_index
 from jetassign.data import Labelled, fit_normaliser
-from jetassign.model import AssignmentModel, JetEncoder, MaskedJetModel
+from jetassign.model import AssignmentModel, JetEncoder
 from jetassign.train import (
     AssignmentData,
     build_model,
@@ -68,31 +68,6 @@ def test_the_hidden_jet_is_fixed_by_the_generator_seed():
     other = hide_one_jet(pad, torch.Generator().manual_seed(4))
     assert torch.equal(first, again)
     assert not torch.equal(first, other)
-
-
-def test_the_masked_model_refuses_other_than_one_hidden_jet_per_event():
-    model = MaskedJetModel(JetEncoder(d_model=16, layers=1, heads=2, ff=32))
-    x, pad = torch.zeros(1, 4, 6), torch.zeros(1, 4, dtype=torch.bool)
-    for flags in ([True, True, False, False], [False] * 4):
-        with pytest.raises(ValueError, match="exactly one"):
-            model(x, pad, torch.tensor([flags]))
-    one = torch.tensor([[False, False, True, False]])
-    assert model(x, pad, one).shape == (1, 4, 6)
-
-
-def test_the_prediction_never_sees_the_features_of_the_hidden_jet():
-    torch.manual_seed(0)
-    model = MaskedJetModel(JetEncoder(d_model=16, layers=2, heads=2, ff=32)).eval()
-    x = torch.randn(4, 5, 6)
-    pad = torch.zeros(4, 5, dtype=torch.bool)
-    hidden = hide_one_jet(pad, torch.Generator().manual_seed(1))
-    hidden_changed = x.clone()
-    hidden_changed[hidden] += 5.0
-    visible_changed = x.clone()
-    visible_changed[~hidden] += 5.0
-    base = model(x, pad, hidden)
-    assert torch.allclose(base, model(hidden_changed, pad, hidden), atol=1e-6)
-    assert not torch.allclose(base, model(visible_changed, pad, hidden), atol=1e-3)
 
 
 def test_masked_loss_averages_the_squared_error_over_the_hidden_jets_only():

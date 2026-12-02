@@ -1,11 +1,17 @@
 import numpy as np
+import pytest
 import torch
 
 from jetassign.assign import assignment_table
 from jetassign.data import Labelled, fit_normaliser
 from jetassign.metrics import posterior
-from jetassign.model import AssignmentModel, JetEncoder, count_parameters
-from jetassign.train import make_data, predict_scores
+from jetassign.model import (
+    AssignmentModel,
+    JetEncoder,
+    MaskedJetModel,
+    count_parameters,
+)
+from jetassign.train import hide_one_jet, make_data, predict_scores
 
 N_MAX = 6
 
@@ -101,3 +107,28 @@ def test_encoder_outputs_are_layer_normalised_over_the_width():
     out = encoder(torch.randn(3, 5, 6) * 4, torch.zeros(3, 5, dtype=torch.bool))
     assert out.mean(dim=-1).abs().max().item() < 1e-5
     assert torch.allclose(out.var(dim=-1, unbiased=False), torch.ones(3, 5), atol=1e-3)
+
+
+def test_the_masked_model_refuses_other_than_one_hidden_jet_per_event():
+    model = MaskedJetModel(JetEncoder(d_model=16, layers=1, heads=2, ff=32))
+    x, pad = torch.zeros(1, 4, 6), torch.zeros(1, 4, dtype=torch.bool)
+    for flags in ([True, True, False, False], [False] * 4):
+        with pytest.raises(ValueError, match="exactly one"):
+            model(x, pad, torch.tensor([flags]))
+    one = torch.tensor([[False, False, True, False]])
+    assert model(x, pad, one).shape == (1, 4, 6)
+
+
+def test_the_prediction_never_sees_the_features_of_the_hidden_jet():
+    torch.manual_seed(0)
+    model = MaskedJetModel(JetEncoder(d_model=16, layers=2, heads=2, ff=32)).eval()
+    x = torch.randn(4, 5, 6)
+    pad = torch.zeros(4, 5, dtype=torch.bool)
+    hidden = hide_one_jet(pad, torch.Generator().manual_seed(1))
+    hidden_changed = x.clone()
+    hidden_changed[hidden] += 5.0
+    visible_changed = x.clone()
+    visible_changed[~hidden] += 5.0
+    base = model(x, pad, hidden)
+    assert torch.allclose(base, model(hidden_changed, pad, hidden), atol=1e-6)
+    assert not torch.allclose(base, model(visible_changed, pad, hidden), atol=1e-3)
