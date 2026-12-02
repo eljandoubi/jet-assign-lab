@@ -1,0 +1,58 @@
+{
+  "coverage_rule": "smallest N with a share of at least 0.985 on hh_train",
+  "hh_outside": {
+    "events_in_file": 1149438,
+    "events_in_subset": 300000
+  },
+  "hh_test": {
+    "coverage": {
+      "4": 0.365423125417192,
+      "5": 0.7071126603871541,
+      "6": 0.8930875917822443,
+      "7": 0.965363791441074,
+      "8": 0.9896907216494846,
+      "9": 0.9977378921604984,
+      "10": 1.0
+    },
+    "events_in_file": 60369,
+    "events_in_subset": 60369,
+    "matched": 26966,
+    "matched_fraction": 0.4466862131226292
+  },
+  "hh_train": {
+    "coverage": {
+      "4": 0.36356850398356316,
+      "5": 0.7081504146157598,
+      "6": 0.8926433417586803,
+      "7": 0.9652047950571297,
+      "8": 0.9895791760897521,
+      "9": 0.9974723959026207,
+      "10": 1.0
+    },
+    "events_in_file": 1149438,
+    "events_in_subset": 300000,
+    "matched": 135306,
+    "matched_fraction": 0.45102
+  },
+  "hhh_test": {
+    "events_in_file": 42829,
+    "events_in_subset": 42829
+  },
+  "hhh_train": {
+    "events_in_file": 812425,
+    "events_in_subset": 300000
+  },
+  "legal_assignments": 210,
+  "limit": 300000,
+  "n_max": 8,
+  "pairs": 28,
+  "qcd_test": {
+    "events_in_file": 25509,
+    "events_in_subset": 25509
+  },
+  "qcd_train": {
+    "events_in_file": 102367,
+    "events_in_subset": 102367
+  },
+  "seed": 0
+}
