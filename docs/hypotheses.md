@@ -1,0 +1,49 @@
+# Hypotheses
+
+Written before any test file was used to compute a result for the assignment task. Training, the choice of learning rate and the stopping step use validation events cut from the training file only. The judging data are the matched events of `hh_mh125_testing.h5`.
+
+## Rules shared by all hypotheses
+
+- Exact accuracy is the share of test events whose highest-scored assignment is the true assignment of both Higgs bosons. An event whose four target jets are not among the candidate jets counts as wrong.
+- Intervals are 95 percent percentile intervals from 2,000 bootstrap resamples of the test events. Every quantity uses the same resamples, and a difference between two methods is formed event by event.
+- A model with seeds contributes the mean of its per-event outcomes over seeds 0, 1 and 2. The interval then covers the sampling of test events only, and the spread over seeds is reported next to it.
+- The scratch model is the same network trained from random initialisation. It is the model of H1, H3, H4 and H5.
+- A hypothesis is supported when the interval of its quantity lies on the stated side of the threshold, contradicted when it lies entirely on the other side, and inconclusive when it contains the threshold.
+
+## H1 Learned model against mass pairing
+
+Quantity: exact accuracy of the scratch model trained on all labels minus the exact accuracy of the best mass-pairing variant. The best variant is the one with the highest exact accuracy on the test events among the three variants, which makes the comparison harder for the model.
+
+Threshold: a difference of at least 0.10. Supported if the lower end of the interval is at least 0.10, contradicted if the upper end is below 0.10.
+
+## H2 Pretraining with few labels
+
+Quantity: exact accuracy of the pretrained model minus the exact accuracy of the scratch model, for the same seeds, label subsets, head initialisation and batch order, at 100 labels and at 1,000 labels.
+
+Threshold: a difference of at least 0.03 at either budget. Supported if at one budget the mean difference is at least 0.03 and the lower end of its interval is above 0. Contradicted if at both budgets the upper end is below 0.03. Otherwise inconclusive.
+
+## H3 Ranked hypotheses
+
+Quantity: top-3 accuracy minus top-1 accuracy of the scratch model trained on 1,000 labels.
+
+Threshold: a difference of at least 0.10. Supported if the lower end of the interval is at least 0.10, contradicted if the upper end is below 0.10.
+
+## H4 Calibration of the ensemble
+
+Quantity: expected calibration error, 15 equal-mass bins on the top-1 posterior probability, of the ensemble of five scratch models (seeds 0 to 4) trained on 10,000 labels. The ensemble posterior is the mean of the posteriors of its members. The interval comes from resampling test events and recomputing the bins.
+
+Threshold: at most 0.05. Supported if the upper end of the interval is at most 0.05, contradicted if the lower end is above 0.05.
+
+## H5 Shuffled-label control
+
+Quantity: exact accuracy of the scratch model trained on 10,000 labels that were shuffled among training events with the same number of jets, minus the exact chance level of each test event (one divided by its number of legal assignments). The checkpoint is chosen on true validation labels, which gives any real signal a chance to be selected.
+
+Threshold: within 0.03 of chance. Supported if the whole interval lies between -0.03 and 0.03, contradicted if it lies entirely outside that band.
+
+## Not hypotheses
+
+The pretrained arm at 10,000 and all labels, the second pretraining corpus that adds HH events, the boosted-tree scorer at each budget, per-Higgs accuracy and top-2 accuracy, the Brier score, the reliability curves and the selective accuracy are reported without a threshold.
+
+## Changes
+
+None so far.
