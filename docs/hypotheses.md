@@ -46,4 +46,4 @@ The pretrained arm at 10,000 and all labels, the second pretraining corpus that 
 
 ## Changes
 
-None so far.
+2026-12-02, before any test event was scored: three diagnostics were added next to H5 and H5 itself is unchanged. They are a model trained on random legal labels, the exact accuracy of always naming the most frequent true assignment for the jet count, and the exact accuracy of untrained networks. Shuffling labels among events keeps the label prior, so a model could score above the exact chance level on a shuffled-label control without learning anything about the events. The diagnostics measure that effect.
