@@ -25,6 +25,7 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, default=3)
     args = parser.parse_args()
     args.outputs.mkdir(parents=True, exist_ok=True)
+    args.results.mkdir(parents=True, exist_ok=True)
 
     study = load_study(args.npz)
     table = study.table
@@ -61,7 +62,7 @@ def main() -> None:
         print(name, result["mass_pairing"][name], flush=True)
 
     for budget in args.budgets:
-        seeds = [0] if budget == "all" else list(range(args.seeds))
+        seeds = list(range(args.seeds))
         result["boosted_trees"][budget] = {}
         for seed in seeds:
             rows = budget_subset(

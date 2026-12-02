@@ -29,7 +29,6 @@ CELLS = (
     ("scratch", "1000"),
     ("scratch", "10000"),
     ("pretrained", "1000"),
-    ("pretrained", "10000"),
 )
 
 
@@ -57,6 +56,8 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
+    args.outputs.mkdir(parents=True, exist_ok=True)
+    args.results.mkdir(parents=True, exist_ok=True)
 
     study = load_study(args.npz)
     table = study.table
