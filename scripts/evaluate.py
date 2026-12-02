@@ -11,10 +11,12 @@ from jetassign.assign import chance_level, legal_counts
 from jetassign.metrics import (
     Outcomes,
     bootstrap_means,
+    bootstrap_seed_means,
     headline,
     load_outcomes,
     outcomes,
     save_outcomes,
+    seed_t_interval,
     truth_rank,
 )
 from jetassign.study import load_study, load_test, subset
@@ -22,9 +24,10 @@ from jetassign.train import build_model, make_data, predict_scores
 from jetassign.verdict import at_least, improvement, within
 
 METRICS = ("exact", "per_higgs", "top2", "top3")
-ARMS = ("scratch", "pretrained", "pretrained_hh")
+ARMS = ("scratch", "pretrained")
 BUDGETS = ("100", "1000", "10000", "all")
-SEEDS = (0, 1, 2)
+SEEDS = tuple(range(10))
+REGISTERED_SEEDS = (0, 1, 2)
 MASS_VARIANTS = ("four_best_125", "all_125", "all_fitted")
 
 
@@ -49,6 +52,31 @@ def summarise(matrix: np.ndarray, n_boot: int) -> dict:
 
 def difference(first, second, n_boot: int, column: int = 0) -> dict:
     return interval((first - second)[:, column], n_boot)
+
+
+def stack(parts: dict, seeds) -> np.ndarray:
+    """Indicators of the given seeds, shape (events, seeds, 4)."""
+    return np.stack([parts[s] for s in seeds], axis=1)
+
+
+def seed_summary(values: np.ndarray, n_boot: int) -> dict:
+    """Mean and interval of every metric over seeds and test events."""
+    mean, low, high = bootstrap_seed_means(values, n_boot)
+    return {
+        name: {"mean": float(mean[i]), "low": float(low[i]), "high": float(high[i])}
+        for i, name in enumerate(METRICS)
+    }
+
+
+def seed_difference(values: np.ndarray, n_boot: int) -> dict:
+    """Exact-accuracy difference over seeds and events, per seed, with a t interval."""
+    mean, low, high = bootstrap_seed_means(values[:, :, :1], n_boot)
+    per_seed = values[:, :, 0].mean(axis=0)
+    found = {"mean": float(mean[0]), "low": float(low[0]), "high": float(high[0])}
+    found["per_seed"] = per_seed.tolist()
+    if len(per_seed) > 1:
+        _, found["t_low"], found["t_high"] = seed_t_interval(per_seed)
+    return found
 
 
 def evaluate_runs(args, table, data, test, records):
@@ -78,9 +106,9 @@ def prior_exact(pool, test) -> float:
 
 
 def untrained_exact(table, data, test) -> list[float]:
-    """Exact accuracy of freshly initialised networks, one per seed."""
+    """Exact accuracy of freshly initialised networks, one per registered seed."""
     found = []
-    for seed in SEEDS:
+    for seed in REGISTERED_SEEDS:
         scores = predict_scores(build_model(table, seed), data)
         rank = truth_rank(scores, test.truth, np.isfinite(scores))
         found.append(float(np.mean(rank == 1)))
@@ -95,8 +123,12 @@ def load_baselines(args, baselines):
     }
     boosted = {}
     for budget, by_seed in baselines["boosted_trees"].items():
-        files = [args.outputs / f"{split}_gb_n{budget}_s{s}.npz" for s in by_seed]
-        boosted[budget] = np.mean([per_event(load_outcomes(f)) for f in files], axis=0)
+        boosted[budget] = {
+            int(s): per_event(
+                load_outcomes(args.outputs / f"{split}_gb_n{budget}_s{s}.npz")
+            )
+            for s in by_seed
+        }
     return mass, boosted
 
 
@@ -112,6 +144,7 @@ def main() -> None:
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     args.outputs.mkdir(parents=True, exist_ok=True)
+    args.results.mkdir(parents=True, exist_ok=True)
     n_boot = args.n_boot
 
     study = load_study(args.npz)
@@ -129,7 +162,7 @@ def main() -> None:
     mass, boosted = load_baselines(args, baselines)
     best_mass = max(MASS_VARIANTS, key=lambda v: mass[v][:, 0].mean())
 
-    per_seed, cells = {}, {}
+    per_seed = {}
     for arm in ARMS:
         for budget in BUDGETS:
             found = {
@@ -139,52 +172,57 @@ def main() -> None:
             }
             if found:
                 per_seed[(arm, budget)] = found
-    mean_of = {k: np.mean(list(p.values()), axis=0) for k, p in per_seed.items()}
-    for (arm, budget), matrix in mean_of.items():
-        cell = summarise(matrix, n_boot)
+
+    def registered(arm: str, budget: str) -> np.ndarray:
         parts = per_seed[(arm, budget)]
+        return np.mean([parts[s] for s in REGISTERED_SEEDS], axis=0)
+
+    def cell_of(parts: dict) -> dict:
+        cell = seed_summary(stack(parts, list(parts)), n_boot)
         cell["seeds"] = list(parts)
         cell["per_seed_exact"] = [float(p[:, 0].mean()) for p in parts.values()]
-        cells[f"{arm}_n{budget}"] = cell
+        return cell
 
+    def paired_entry(first: dict, second: dict) -> dict:
+        seeds = sorted(set(first) & set(second))
+        entry = seed_difference(stack(first, seeds) - stack(second, seeds), n_boot)
+        entry["seeds"] = seeds
+        return entry
+
+    def triples(cells: dict) -> list:
+        return [(c["mean"], c["low"], c["high"]) for c in cells.values()]
+
+    cells = {
+        f"{arm}_n{budget}": cell_of(parts) for (arm, budget), parts in per_seed.items()
+    }
     reference = {
         "mass": {v: summarise(m, n_boot) for v, m in mass.items()},
-        "boosted_trees": {b: summarise(m, n_boot) for b, m in boosted.items()},
+        "boosted_trees": {b: cell_of(parts) for b, parts in boosted.items()},
     }
 
     paired = {}
     for budget in BUDGETS:
-        if ("scratch", budget) not in mean_of:
-            continue
-        scratch = mean_of[("scratch", budget)]
-        row = {"scratch_minus_best_mass": difference(scratch, mass[best_mass], n_boot)}
+        scratch = per_seed[("scratch", budget)]
+        mass_parts = dict.fromkeys(scratch, mass[best_mass])
+        row = {"scratch_minus_best_mass": paired_entry(scratch, mass_parts)}
         if budget in boosted:
-            row["scratch_minus_boosted_trees"] = difference(
-                scratch, boosted[budget], n_boot
-            )
-        for arm in ("pretrained", "pretrained_hh"):
-            if (arm, budget) not in mean_of:
-                continue
-            seeds = list(per_seed[(arm, budget)])
-            scratch_parts = [per_seed[("scratch", budget)][s] for s in seeds]
-            same_seeds = np.mean(scratch_parts, axis=0)
-            entry = difference(mean_of[(arm, budget)], same_seeds, n_boot)
-            entry["seeds"] = seeds
-            entry["per_seed"] = [
-                float(
-                    per_seed[(arm, budget)][s][:, 0].mean()
-                    - per_seed[("scratch", budget)][s][:, 0].mean()
-                )
-                for s in seeds
-            ]
-            row[f"{arm}_minus_scratch"] = entry
+            row["scratch_minus_boosted_trees"] = paired_entry(scratch, boosted[budget])
+        if ("pretrained", budget) in per_seed:
+            pretrained = per_seed[("pretrained", budget)]
+            row["pretrained_minus_scratch"] = paired_entry(pretrained, scratch)
         paired[budget] = row
 
-    full = paired["all"]["scratch_minus_best_mass"]
-    h2 = [paired[b]["pretrained_minus_scratch"] for b in ("100", "1000")]
-    top3_gap = interval(
-        mean_of[("scratch", "1000")][:, 3] - mean_of[("scratch", "1000")][:, 0], n_boot
-    )
+    full = difference(registered("scratch", "all"), mass[best_mass], n_boot)
+    scratch_1000 = registered("scratch", "1000")
+    top3_gap = interval(scratch_1000[:, 3] - scratch_1000[:, 0], n_boot)
+    h2_registered = {
+        b: difference(registered("pretrained", b), registered("scratch", b), n_boot)
+        for b in ("100", "1000")
+    }
+    h2_seed_aware = {b: paired[b]["pretrained_minus_scratch"] for b in ("100", "1000")}
+    h2_t_interval = [
+        (c["mean"], c["t_low"], c["t_high"]) for c in h2_seed_aware.values()
+    ]
     control = load_outcomes(
         args.outputs / f"{args.split}_scratch_n10000_s0_shuffled.npz"
     )
@@ -213,10 +251,18 @@ def main() -> None:
         "H2": {
             "quantity": "exact accuracy, pretrained minus scratch",
             "threshold": 0.03,
-            "cells": {"100": h2[0], "1000": h2[1]},
-            "verdict": improvement(
-                [(c["mean"], c["low"], c["high"]) for c in h2], 0.03
-            ),
+            "registered": {
+                "seeds": list(REGISTERED_SEEDS),
+                "interval": "test events only",
+                "cells": h2_registered,
+                "verdict": improvement(triples(h2_registered), 0.03),
+            },
+            "seed_aware": {
+                "interval": "two-stage bootstrap over seeds and test events",
+                "cells": h2_seed_aware,
+                "verdict": improvement(triples(h2_seed_aware), 0.03),
+                "verdict_t_interval": improvement(h2_t_interval, 0.03),
+            },
         },
         "H3": {
             "quantity": "top-3 minus top-1 accuracy, scratch at 1,000 labels",
