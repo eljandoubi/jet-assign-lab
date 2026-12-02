@@ -4,11 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-LABELS = {
-    "scratch": "scratch",
-    "pretrained": "pretrained, HHH and QCD",
-    "pretrained_hh": "pretrained, HHH, QCD and HH",
-}
+LABELS = {"scratch": "scratch", "pretrained": "pretrained"}
 BUDGETS = ("100", "1000", "10000", "all")
 SIZES = {"100": "100", "1000": "1,000", "10000": "10,000", "all": "all"}
 
@@ -31,6 +27,21 @@ def spread(values: list[float]) -> str:
 def points(cell: dict) -> str:
     mean, low, high = (100 * cell[k] for k in ("mean", "low", "high"))
     return f"{mean:+.1f} [{low:+.1f}, {high:+.1f}]"
+
+
+def spread_points(values: list[float]) -> str:
+    low, high = f"{100 * min(values):+.1f}", f"{100 * max(values):+.1f}"
+    return low if low == high else f"{low} to {high}"
+
+
+def seed_range(seeds: list[int]) -> str:
+    return f"seeds {min(seeds)} to {max(seeds)}"
+
+
+def cell_label(key: str) -> str:
+    """Readable name of a cell such as scratch_n1000."""
+    arm, budget = key.rsplit("_n", 1)
+    return f"{LABELS[arm]}, {SIZES[budget]} labels"
 
 
 def table(header: list[str], rows: list[list[str]]) -> str:
@@ -74,23 +85,31 @@ def data_tables(summary: dict) -> str:
 
 
 def pretrain_table(results: Path) -> str:
-    rows = []
-    for variant in ("main", "plus-hh"):
-        record = load(results, f"pretrain_{variant}.json")
-        if not record:
-            continue
-        for name, loss in record["masked_loss"].items():
-            rows.append(
-                [
-                    "+".join(record["corpus"]),
-                    name,
-                    f"{loss['model']:.3f}",
-                    f"{loss['untrained']:.3f}",
-                    f"{loss['constant_mean']:.3f}",
-                ]
-            )
-    head = ["corpus", "evaluated on", "pretrained", "untrained", "predict the mean"]
+    record = load(results, "pretrain.json")
+    if not record:
+        return ""
+    rows = [
+        [
+            name,
+            f"{loss['model']:.3f}",
+            f"{loss['untrained']:.3f}",
+            f"{loss['constant_mean']:.3f}",
+            f"{loss['visible_mean']:.3f}",
+        ]
+        for name, loss in record["masked_loss"].items()
+    ]
+    head = [
+        "evaluated on",
+        "pretrained",
+        "untrained",
+        "predict the mean",
+        "mean of the visible jets",
+    ]
     return table(head, rows)
+
+
+def seeds_text(cell: dict) -> str:
+    return f"{spread(cell['per_seed_exact'])} ({len(cell['seeds'])})"
 
 
 def headline_table(ev: dict) -> str:
@@ -104,16 +123,22 @@ def headline_table(ev: dict) -> str:
     for name, cell in ev["reference"]["mass"].items():
         rows.append(row(f"mass pairing, {name}", cell))
     for budget, cell in ev["reference"]["boosted_trees"].items():
-        rows.append(row(f"boosted trees, {SIZES[budget]} labels", cell))
+        label = f"boosted trees, {SIZES[budget]} labels"
+        rows.append(row(label, cell, seeds_text(cell)))
     for arm, label in LABELS.items():
         for budget in BUDGETS:
             cell = ev["cells"].get(f"{arm}_n{budget}")
             if cell:
-                seeds = cell["per_seed_exact"]
-                rows.append(
-                    row(f"{label}, {SIZES[budget]} labels", cell, spread(seeds))
-                )
-    head = ["method", "exact, % [95% interval]", "per-Higgs", "top-2", "top-3", "seeds"]
+                label_of = f"{label}, {SIZES[budget]} labels"
+                rows.append(row(label_of, cell, seeds_text(cell)))
+    head = [
+        "method",
+        "exact, % [95% interval]",
+        "per-Higgs",
+        "top-2",
+        "top-3",
+        "seeds, lowest to highest (number)",
+    ]
     return table(head, rows)
 
 
@@ -123,22 +148,42 @@ def paired_table(ev: dict) -> str:
         "scratch_minus_best_mass": "scratch minus best mass pairing",
         "scratch_minus_boosted_trees": "scratch minus boosted trees",
         "pretrained_minus_scratch": "pretrained minus scratch",
-        "pretrained_hh_minus_scratch": "pretrained with HH events minus scratch",
     }
     for key, label in names.items():
         for budget in BUDGETS:
             entry = ev["paired"].get(budget, {}).get(key)
             if not entry:
                 continue
-            seeds = ", ".join(f"{100 * d:+.1f}" for d in entry.get("per_seed", []))
+            seeds = f"{spread_points(entry['per_seed'])} ({len(entry['seeds'])})"
             rows.append([label, SIZES[budget], points(entry), seeds])
     head = [
         "difference in exact accuracy",
         "labels",
         "points [95% interval]",
-        "per seed",
+        "seeds, lowest to highest (number)",
     ]
     return table(head, rows)
+
+
+def limit_text(name: str, found: dict) -> str:
+    if name == "H4":
+        return f"at most {found['threshold']:g}"
+    if name == "H5":
+        return f"within {100 * found['bound']:g} points"
+    return f"at least {100 * found['threshold']:g} points"
+
+
+def h2_rows(found: dict, limit: str) -> list[list[str]]:
+    rows = []
+    for key, label in (
+        ("registered", "H2 registered"),
+        ("seed_aware", "H2 seed-aware"),
+    ):
+        part = found[key]
+        quantity = f"{found['quantity']}, {seed_range(part['seeds'])}"
+        cells = [f"{SIZES[b]}: {points(c)}" for b, c in part["cells"].items()]
+        rows.append([label, quantity, "; ".join(cells), limit, part["verdict"]])
+    return rows
 
 
 def verdict_table(ev: dict, ens) -> str:
@@ -148,15 +193,15 @@ def verdict_table(ev: dict, ens) -> str:
         found.update(ens["hypotheses"])
     for name in sorted(found):
         h = found[name]
-        if "cells" in h:
-            parts = [f"{SIZES[b]}: {points(c)}" for b, c in h["cells"].items()]
-            estimate = "; ".join(parts)
-        elif name == "H4":
+        limit = limit_text(name, h)
+        if name == "H2":
+            rows += h2_rows(h, limit)
+            continue
+        if name == "H4":
             estimate = f"{h['mean']:.3f} [{h['low']:.3f}, {h['high']:.3f}]"
         else:
             estimate = points(h)
-        limit = h.get("threshold", h.get("bound"))
-        rows.append([name, h["quantity"], estimate, f"{limit}", h["verdict"]])
+        rows.append([name, h["quantity"], estimate, limit, h["verdict"]])
     return table(["", "quantity", "estimate", "threshold", "verdict"], rows)
 
 
@@ -181,14 +226,13 @@ def controls_table(ev: dict) -> str:
 def calibration_table(ens: dict) -> str:
     rows = []
     for key, cell in ens["cells"].items():
-        arm, budget = key.rsplit("_n", 1)
         e, s = cell["ensemble"], cell["single"]
         singles = f"{min(s['ece']):.3f} to {max(s['ece']):.3f}"
         ece = e["ece"]
         brier = e["brier"]["mean"]
         rows.append(
             [
-                f"{LABELS[arm]}, {SIZES[budget]} labels",
+                cell_label(key),
                 f"{100 * e['exact']:.1f}",
                 f"{100 * e['top3']:.1f}",
                 singles,
@@ -217,7 +261,33 @@ def selective_table(ens: dict) -> str:
             accuracy = ens["cells"][key]["ensemble"]["selective"]["accuracy"][i]
             row.append(f"{100 * accuracy:.1f}")
         rows.append(row)
-    return table(["coverage", *[f"{k}, exact %" for k in keys]], rows)
+    return table(["coverage", *[f"{cell_label(k)}, exact %" for k in keys]], rows)
+
+
+def slots_table(record: dict) -> str:
+    pairs = zip(record["btag_rate"], record["true_share"], strict=True)
+    rows = [
+        [str(i), f"{100 * r:.1f}", f"{100 * s:.1f}"] for i, (r, s) in enumerate(pairs)
+    ]
+    head = [
+        "pt slot",
+        "jets with the b-tag set, %",
+        "events where the slot is a true jet, %",
+    ]
+    return table(head, rows)
+
+
+def bars(cells: dict, sizes: dict, factor: float = 1.0):
+    """Positions, mean accuracy, and the distances to the lowest and highest seed."""
+    xs, ys, below, above = [], [], [], []
+    for budget, cell in cells.items():
+        seeds = [100 * v for v in cell["per_seed_exact"]]
+        mean = 100 * cell["exact"]["mean"]
+        xs.append(factor * sizes[budget])
+        ys.append(mean)
+        below.append(mean - min(seeds))
+        above.append(max(seeds) - mean)
+    return xs, ys, [below, above]
 
 
 def draw(results: Path, ev: dict, ens) -> list[Path]:
@@ -230,27 +300,29 @@ def draw(results: Path, ev: dict, ens) -> list[Path]:
     pool = runs["scratch_nall_s0"]["train_events"]
     sizes = {"100": 100, "1000": 1000, "10000": 10000, "all": pool}
     figure, axis = plt.subplots(figsize=(6, 4))
-    series = [(f"{a}_n", LABELS[a]) for a in ("scratch", "pretrained")]
-    for prefix, label in series:
-        xs, ys, lows, highs = [], [], [], []
-        for budget in BUDGETS:
-            cell = ev["cells"].get(prefix + budget)
-            if cell:
-                xs.append(sizes[budget])
-                ys.append(100 * cell["exact"]["mean"])
-                lows.append(100 * (cell["exact"]["mean"] - cell["exact"]["low"]))
-                highs.append(100 * (cell["exact"]["high"] - cell["exact"]["mean"]))
-        axis.errorbar(xs, ys, yerr=[lows, highs], marker="o", capsize=3, label=label)
-    boosted = ev["reference"]["boosted_trees"]
-    xs = [sizes[b] for b in boosted]
-    ys = [100 * boosted[b]["exact"]["mean"] for b in boosted]
-    axis.plot(xs, ys, marker="s", linestyle="--", label="boosted trees")
+    series = [
+        ("scratch", {b: ev["cells"][f"scratch_n{b}"] for b in BUDGETS}, 0.93, "o", "-"),
+        (
+            "pretrained",
+            {b: ev["cells"][f"pretrained_n{b}"] for b in BUDGETS},
+            1.07,
+            "o",
+            "-",
+        ),
+        ("boosted trees", ev["reference"]["boosted_trees"], 1.0, "s", "--"),
+    ]
+    for label, cells, factor, marker, line in series:
+        xs, ys, yerr = bars(cells, sizes, factor)
+        axis.errorbar(
+            xs, ys, yerr=yerr, marker=marker, linestyle=line, capsize=3, label=label
+        )
     best = max(ev["reference"]["mass"].values(), key=lambda c: c["exact"]["mean"])
     axis.axhline(100 * best["exact"]["mean"], color="gray", label="best mass pairing")
     axis.axhline(100 * ev["chance"], color="black", linestyle=":", label="chance")
     axis.set_xscale("log")
     axis.set_xlabel("labelled events")
     axis.set_ylabel("exact assignment accuracy, %")
+    axis.set_title("points: mean over seeds, bars: lowest to highest seed", fontsize=9)
     axis.legend(fontsize=8, loc="lower right")
     figure.tight_layout()
     paths = [results / "label_budget.png"]
@@ -262,7 +334,12 @@ def draw(results: Path, ev: dict, ens) -> list[Path]:
         for key, cell in ens["cells"].items():
             if key.startswith("scratch"):
                 curve = cell["ensemble"]["reliability"]
-                axis.plot(curve["confidence"], curve["accuracy"], marker="o", label=key)
+                axis.plot(
+                    curve["confidence"],
+                    curve["accuracy"],
+                    marker="o",
+                    label=cell_label(key),
+                )
         axis.set_xlabel("top-1 probability")
         axis.set_ylabel("share of events with the right assignment")
         axis.legend(fontsize=8)
@@ -282,6 +359,7 @@ def main() -> None:
     summary = load(results, "data_summary.json")
     ev = load(results, "evaluate_test.json")
     ens = load(results, "ensemble_test.json")
+    slots = load(results, "btag_slots.json")
     print("## Data\n\n" + data_tables(summary))
     print(
         "\n## Pretraining, masked loss in normalised units\n\n"
@@ -292,6 +370,8 @@ def main() -> None:
         print("\n## Paired differences\n\n" + paired_table(ev))
         print("\n## Hypotheses\n\n" + verdict_table(ev, ens))
         print("\n## Controls\n\n" + controls_table(ev))
+    if slots:
+        print("\n## The b-tag by pt slot\n\n" + slots_table(slots))
     if ens:
         print("\n## Calibration of the ensembles\n\n" + calibration_table(ens))
         print("\n## Selective accuracy\n\n" + selective_table(ens))
