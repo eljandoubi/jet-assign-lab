@@ -72,11 +72,16 @@ def sort_by_pt(jets: np.ndarray, mask: np.ndarray, slots: np.ndarray | None = No
     return jets, mask, np.where(slots >= 0, moved, -1)
 
 
-def read_events(path, limit=None, seed=0, labels=False) -> Events:
+def count_events(path) -> int:
+    with h5py.File(path, "r") as handle:
+        return int(handle["INPUTS/Jets/MASK"].shape[0])
+
+
+def read_events(path, limit=None, seed=0, labels=False, rows=None) -> Events:
     """Read the resolved jets (and the Higgs targets when labels is true)."""
     with h5py.File(path, "r") as handle:
-        n_events = handle["INPUTS/Jets/MASK"].shape[0]
-        rows = select_rows(n_events, limit, seed)
+        if rows is None:
+            rows = select_rows(handle["INPUTS/Jets/MASK"].shape[0], limit, seed)
         names = (*JET_COLUMNS, "MASK")
         fields = {n: handle[f"INPUTS/Jets/{n}"][()][rows] for n in names}
         slots = kept = None
@@ -103,6 +108,17 @@ def load_events(path) -> Events:
     with np.load(path) as data:
         extra = {k: data[k] for k in ("targets", "kept") if k in data}
         return Events(data["jets"], data["n_jets"], data["row"], **extra)
+
+
+def candidate_coverage(events: Events, sizes=range(4, 11)) -> dict[int, float]:
+    """Share of matched events whose four target jets are among the first N by pt."""
+    farthest = events.targets[events.kept].max(axis=1)
+    return {n: float(np.mean(farthest < n)) for n in sizes}
+
+
+def choose_n_max(coverage: Mapping[int, float], minimum: float = 0.985) -> int:
+    """Smallest candidate set size whose coverage reaches the minimum."""
+    return min(n for n, share in coverage.items() if share >= minimum)
 
 
 def labelled_events(events: Events, table: AssignmentTable) -> Labelled:
@@ -134,6 +150,15 @@ def fit_normaliser(jets: np.ndarray, n_jets: np.ndarray) -> Normaliser:
     """Mean and standard deviation of every feature over the real jets."""
     raw = raw_features(jets)[real_jets(n_jets, jets.shape[1])]
     return Normaliser(raw.mean(axis=0), np.maximum(raw.std(axis=0), 1e-6))
+
+
+def save_normaliser(path, normaliser: Normaliser) -> None:
+    np.savez(path, mean=normaliser.mean, std=normaliser.std)
+
+
+def load_normaliser(path) -> Normaliser:
+    with np.load(path) as data:
+        return Normaliser(data["mean"], data["std"])
 
 
 def model_inputs(jets, n_jets, normaliser: Normaliser, n_max: int):

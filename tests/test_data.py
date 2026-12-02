@@ -6,12 +6,17 @@ from jetassign.assign import assignment_table
 from jetassign.data import (
     TRUTH_FIELDS,
     Events,
+    candidate_coverage,
+    choose_n_max,
+    count_events,
     fit_normaliser,
     labelled_events,
     load_events,
+    load_normaliser,
     model_inputs,
     read_events,
     save_events,
+    save_normaliser,
     select_rows,
     stack_jets,
 )
@@ -112,6 +117,36 @@ def test_subset_is_fixed_by_the_seed_and_sorted():
 def test_limit_applies_to_the_loader(tiny):
     events = read_events(tiny, limit=2, seed=1)
     assert len(events.row) == 2
+    assert count_events(tiny) == 4
+
+
+def test_explicit_rows_are_read_in_the_given_order(tiny):
+    events = read_events(tiny, rows=np.array([3, 0]))
+    assert events.n_jets.tolist() == [4, 5]
+    assert events.row.tolist() == [3, 0]
+
+
+def test_coverage_counts_events_whose_targets_fit_in_the_first_n_jets(tiny):
+    coverage = candidate_coverage(read_events(tiny, labels=True))
+    assert coverage[4] == 0.5
+    assert coverage[5] == 0.5
+    assert coverage[6] == 1.0
+    assert coverage[10] == 1.0
+
+
+def test_candidate_set_size_is_the_smallest_one_with_enough_coverage():
+    coverage = {6: 0.89, 7: 0.97, 8: 0.99, 9: 0.999}
+    assert choose_n_max(coverage) == 8
+    assert choose_n_max(coverage, minimum=0.95) == 7
+
+
+def test_normaliser_round_trip(tmp_path):
+    jets = np.random.default_rng(0).uniform(1, 9, size=(5, 6, 5)).astype(np.float32)
+    normaliser = fit_normaliser(jets, np.full(5, 6))
+    save_normaliser(tmp_path / "norm.npz", normaliser)
+    again = load_normaliser(tmp_path / "norm.npz")
+    assert np.array_equal(again.mean, normaliser.mean)
+    assert np.array_equal(again.std, normaliser.std)
 
 
 def test_labelled_events_keep_both_matched_and_index_the_truth(tiny):
