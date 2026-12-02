@@ -10,10 +10,7 @@ from jetassign.data import load_events, load_normaliser, model_inputs
 from jetassign.model import JetEncoder, MaskedJetModel, count_parameters
 from jetassign.train import masked_eval, pretrain
 
-CORPORA = {
-    "main": ("hhh_train", "qcd_train"),
-    "plus-hh": ("hhh_train", "qcd_train", "hh_outside"),
-}
+CORPUS = ("hhh_train", "qcd_train")
 SANITY = ("hhh_test", "qcd_test")
 
 
@@ -28,7 +25,6 @@ def main() -> None:
     parser.add_argument("--npz", type=Path, default=Path("data/npz"))
     parser.add_argument("--ckpt", type=Path, default=Path("data/ckpt"))
     parser.add_argument("--results", type=Path, default=Path("results"))
-    parser.add_argument("--variant", choices=sorted(CORPORA), default="main")
     parser.add_argument("--steps", type=int, default=12000)
     parser.add_argument("--batch", type=int, default=512)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -38,17 +34,17 @@ def main() -> None:
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     args.ckpt.mkdir(parents=True, exist_ok=True)
+    args.results.mkdir(parents=True, exist_ok=True)
 
     normaliser = load_normaliser(args.npz / "normaliser.npz")
-    names = CORPORA[args.variant]
-    parts = [tensors(args.npz / f"{n}.npz", normaliser, args.n_max) for n in names]
+    parts = [tensors(args.npz / f"{n}.npz", normaliser, args.n_max) for n in CORPUS]
     x = torch.cat([part[0] for part in parts])
     pad = torch.cat([part[1] for part in parts])
 
     torch.manual_seed(args.seed)
     encoder = JetEncoder()
     model, log = pretrain(encoder, x, pad, args.steps, args.batch, args.lr, args.seed)
-    torch.save(encoder.state_dict(), args.ckpt / f"encoder_{args.variant}.pt")
+    torch.save(encoder.state_dict(), args.ckpt / "encoder.pt")
 
     torch.manual_seed(args.seed + 1)
     untrained = MaskedJetModel(JetEncoder())
@@ -60,8 +56,7 @@ def main() -> None:
             "untrained": masked_eval(untrained, xs, ps)["model"],
         }
     record = {
-        "variant": args.variant,
-        "corpus": list(names),
+        "corpus": list(CORPUS),
         "events": len(x),
         "steps": args.steps,
         "batch": args.batch,
@@ -72,7 +67,7 @@ def main() -> None:
         "masked_loss": sanity,
         "log": log,
     }
-    target = args.results / f"pretrain_{args.variant}.json"
+    target = args.results / "pretrain.json"
     target.write_text(json.dumps(record, indent=1) + "\n")
     print(target)
 

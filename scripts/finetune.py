@@ -26,7 +26,8 @@ SCHEDULE = {
     "10000": (2000, 256, 100),
     "all": (3000, 256, 150),
 }
-ENCODERS = {"pretrained": "main", "pretrained_hh": "plus-hh"}
+# seeds 0 to n - 1 of every arm at each label budget
+SEEDS = {"100": 10, "1000": 10, "10000": 3, "all": 3}
 
 
 @dataclass(frozen=True)
@@ -52,26 +53,14 @@ def plans(arms, lrs: dict) -> dict:
         "lr": [Run(a, "1000", 0, lr, tag=f"lr{lr:g}_") for a in arms for lr in LR_GRID],
         "main": [
             Run(arm, budget, seed, lr_of(arm))
-            for budget in ("100", "1000", "10000", "all")
-            for seed in (0, 1, 2)
+            for budget, n_seeds in SEEDS.items()
+            for seed in range(n_seeds)
             for arm in arms
-            if arm == "scratch" or budget in ("100", "1000") or seed == 0
         ],
-        "members": [
-            Run(arm, budget, seed, lr_of(arm))
-            for budget in ("1000", "10000")
-            for seed in (3, 4)
-            for arm in arms
-            if arm == "scratch" or budget == "1000"
-        ],
+        "members": [Run("scratch", "10000", seed, lr_of("scratch")) for seed in (3, 4)],
         "control": [
             Run("scratch", "10000", 0, lr_of("scratch"), labels=labels)
             for labels in ("shuffled", "random")
-        ],
-        "variant": [
-            Run("pretrained_hh", budget, seed, lr_of("pretrained_hh"))
-            for budget in ("100", "1000")
-            for seed in (0, 1, 2)
         ],
     }
 
@@ -88,9 +77,12 @@ def main() -> None:
     parser.add_argument("--ckpt", type=Path, default=Path("data/ckpt"))
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--budgets", nargs="+", help="only these label budgets")
     parser.add_argument("--quick", action="store_true", help="steps divided by 50")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
+    args.ckpt.mkdir(parents=True, exist_ok=True)
+    args.results.mkdir(parents=True, exist_ok=True)
 
     study = load_study(args.npz)
     table, normaliser, labelled = study.table, study.normaliser, study.labelled
@@ -102,6 +94,8 @@ def main() -> None:
     lrs = load_json(search_path).get("chosen", {})
     done = load_json(runs_path)
     for run in plans(args.arms, lrs)[args.plan]:
+        if args.budgets and run.budget not in args.budgets:
+            continue
         if run.name in done and (args.ckpt / f"{run.name}.pt").exists():
             continue
         steps, batch, every = SCHEDULE[run.budget]
@@ -115,9 +109,8 @@ def main() -> None:
         elif run.labels == "random":
             train.truth = random_legal_labels(train.n_jets, table, run.seed)
         encoder = None
-        if run.arm in ENCODERS:
-            path = args.ckpt / f"encoder_{ENCODERS[run.arm]}.pt"
-            encoder = torch.load(path, weights_only=True)
+        if run.arm == "pretrained":
+            encoder = torch.load(args.ckpt / "encoder.pt", weights_only=True)
         model = build_model(table, run.seed, encoder)
         fit = fit_assignment(
             model,

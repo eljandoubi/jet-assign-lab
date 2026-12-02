@@ -4,8 +4,6 @@ import argparse
 import json
 from pathlib import Path
 
-import numpy as np
-
 from jetassign.assign import assignment_table
 from jetassign.data import (
     candidate_coverage,
@@ -58,12 +56,6 @@ def main() -> None:
     save_normaliser(
         args.out / "normaliser.npz", fit_normaliser(train.jets, train.n_jets)
     )
-
-    outside = np.setdiff1d(np.arange(n_file), rows)
-    pick = select_rows(len(outside), args.limit, args.seed + 1)
-    other = read_events(path, rows=outside[pick])
-    save_events(args.out / "hh_outside.npz", other)
-    summary["hh_outside"] = describe(other, n_file)
 
     test = read_events(args.data / FILES["hh_test"], labels=True)
     save_events(args.out / "hh_test.npz", test)
