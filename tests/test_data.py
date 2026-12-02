@@ -14,6 +14,7 @@ from jetassign.data import (
     load_events,
     load_normaliser,
     model_inputs,
+    raw_features,
     read_events,
     save_events,
     save_normaliser,
@@ -192,3 +193,21 @@ def test_model_inputs_zero_the_padding_and_flag_it():
     assert x.shape == (1, 4, 6)
     assert pad.tolist() == [[False, False, False, True]]
     assert np.all(x[0, 3] == 0)
+
+
+def test_raw_features_are_log_pt_eta_sin_phi_cos_phi_log_mass_and_btag():
+    jets = np.zeros((1, 2, 5), dtype=np.float32)
+    jets[0, 0] = [np.e, 0.5, np.pi / 2, np.e - 1, 1.0]
+    jets[0, 1] = [np.e**2, -1.5, np.pi, 0.0, 0.0]
+    out = raw_features(jets)
+    assert out[0, 0].tolist() == pytest.approx([1.0, 0.5, 1.0, 0.0, 1.0, 1.0], abs=1e-5)
+    assert out[0, 1].tolist() == pytest.approx(
+        [2.0, -1.5, 0.0, -1.0, 0.0, 0.0], abs=1e-5
+    )
+
+
+def test_raw_features_floor_pt_at_a_milli_gev_and_clip_a_negative_mass():
+    jets = np.array([[[0.0, 0.0, 0.0, -5.0, 0.0]]], dtype=np.float32)
+    out = raw_features(jets)
+    assert out[0, 0, 0] == pytest.approx(np.log(1e-3), abs=1e-5)
+    assert out[0, 0, 4] == 0.0

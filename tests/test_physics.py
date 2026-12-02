@@ -52,6 +52,14 @@ def test_pair_inputs_vanish_at_the_reference_values():
     assert out[0, 0].tolist() == pytest.approx([0.0, 0.0, 0.0], abs=1e-6)
 
 
+def test_pair_inputs_are_smoothed_logs_of_mass_and_pt_and_delta_r_over_three():
+    out = pair_inputs(np.array([[251.0]]), np.array([[201.0]]), np.array([[1.5]]))
+    # log((251 + 1) / 126), 1.5 / 3 and log((201 + 1) / 101)
+    assert out[0, 0].tolist() == pytest.approx([np.log(2), 0.5, np.log(2)], abs=1e-6)
+    empty = pair_inputs(np.array([[0.0]]), np.array([[0.0]]), np.array([[0.0]]))
+    assert empty[0, 0, 2] == pytest.approx(np.log(1 / 101), abs=1e-6)
+
+
 def test_pair_inputs_scale_the_delta_r_by_three():
     out = pair_inputs(np.array([[0.0]]), np.array([[0.0]]), np.array([[3.0]]))
     assert out[0, 0, 0] == pytest.approx(np.log(1 / 126), abs=1e-6)

@@ -4,7 +4,7 @@ import torch
 from jetassign.assign import assignment_table
 from jetassign.data import Labelled, fit_normaliser
 from jetassign.metrics import posterior
-from jetassign.model import AssignmentModel, count_parameters
+from jetassign.model import AssignmentModel, JetEncoder, count_parameters
 from jetassign.train import make_data, predict_scores
 
 N_MAX = 6
@@ -93,3 +93,11 @@ def test_illegal_assignments_get_minus_infinity():
 def test_the_default_model_is_far_below_a_million_parameters():
     model = AssignmentModel(assignment_table(8))
     assert count_parameters(model) < 200_000
+
+
+def test_encoder_outputs_are_layer_normalised_over_the_width():
+    torch.manual_seed(0)
+    encoder = JetEncoder(d_model=16, layers=2, heads=2, ff=32).eval()
+    out = encoder(torch.randn(3, 5, 6) * 4, torch.zeros(3, 5, dtype=torch.bool))
+    assert out.mean(dim=-1).abs().max().item() < 1e-5
+    assert torch.allclose(out.var(dim=-1, unbiased=False), torch.ones(3, 5), atol=1e-3)
