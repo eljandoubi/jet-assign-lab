@@ -276,6 +276,7 @@ def controls_table(ev: dict) -> str:
 
 
 def calibration_table(ens: dict) -> str:
+    with_ties = all("ece_ties_together" in c["ensemble"] for c in ens["cells"].values())
     rows = []
     for key, cell in ens["cells"].items():
         e, s = cell["ensemble"], cell["single"]
@@ -285,32 +286,29 @@ def calibration_table(ens: dict) -> str:
         pairs = zip(curve["accuracy"], curve["confidence"], strict=True)
         above = sum(a > c for a, c in pairs)
         ece = e["ece"]
-        tied = e["ece_ties_together"]
         brier = e["brier"]["mean"]
+        row = [
+            cell_label(key),
+            f"{100 * e['exact']:.1f}",
+            f"{100 * e['top3']:.1f}",
+            singles,
+            f"{ece['mean']:.3f} [{ece['low']:.3f}, {ece['high']:.3f}]",
+        ]
+        if with_ties:
+            tied = e["ece_ties_together"]
+            row.append(f"{tied['mean']:.3f} [{tied['low']:.3f}, {tied['high']:.3f}]")
         rows.append(
             [
-                cell_label(key),
-                f"{100 * e['exact']:.1f}",
-                f"{100 * e['top3']:.1f}",
-                singles,
-                f"{ece['mean']:.3f} [{ece['low']:.3f}, {ece['high']:.3f}]",
-                f"{tied['mean']:.3f} [{tied['low']:.3f}, {tied['high']:.3f}]",
+                *row,
                 brier_singles,
                 f"{brier:.3f}",
                 f"{above} of {len(curve['accuracy'])}",
             ]
         )
-    head = [
-        "5-member ensemble",
-        "exact, %",
-        "top-3, %",
-        "ECE of members",
-        "ECE",
-        "ECE, ties together",
-        "Brier of members",
-        "Brier",
-        "bins above the diagonal",
-    ]
+    head = ["5-member ensemble", "exact, %", "top-3, %", "ECE of members", "ECE"]
+    if with_ties:
+        head.append("ECE, ties together")
+    head += ["Brier of members", "Brier", "bins above the diagonal"]
     return table(head, rows)
 
 

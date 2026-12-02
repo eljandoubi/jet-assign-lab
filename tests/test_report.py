@@ -171,6 +171,30 @@ def test_calibration_table_gives_the_member_ranges_next_to_the_ensemble():
     )
 
 
+def test_the_calibration_table_drops_the_tied_column_when_a_cell_lacks_it():
+    def cell(with_ties):
+        ensemble = {
+            "exact": 0.65,
+            "top3": 0.86,
+            "ece": {"mean": 0.03, "low": 0.025, "high": 0.035},
+            "brier": {"mean": 0.474},
+            "reliability": {"confidence": [0.3, 0.9], "accuracy": [0.4, 0.95]},
+        }
+        if with_ties:
+            ensemble["ece_ties_together"] = {"mean": 0.03, "low": 0.02, "high": 0.04}
+        return {
+            "single": {"ece": [0.01, 0.02], "brier": [0.5, 0.4]},
+            "ensemble": ensemble,
+        }
+
+    ens = {"cells": {"scratch_n1000": cell(True), "scratch_n10000": cell(False)}}
+    lines = report.calibration_table(ens).splitlines()
+    assert "ties together" not in lines[0]
+    assert lines[2].endswith(
+        "| 0.030 [0.025, 0.035] | 0.400 to 0.500 | 0.474 | 2 of 2 |"
+    )
+
+
 def test_slot_table_lists_one_row_per_slot():
     lines = report.slots_table({"btag_rate": [0.6, 0.15], "true_share": [0.8, 0.025]})
     assert lines.splitlines()[2:] == ["| 0 | 60.0 | 80.0 |", "| 1 | 15.0 | 2.5 |"]
