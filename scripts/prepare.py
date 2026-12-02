@@ -15,6 +15,7 @@ from jetassign.data import (
     save_normaliser,
     select_rows,
 )
+from jetassign.study import write_prepared
 
 FILES = {
     "hh_train": "hh_mh125_training.h5",
@@ -62,6 +63,7 @@ def main() -> None:
     summary["hh_test"] = describe(test, len(test.row))
 
     n_max = choose_n_max(summary["hh_train"]["coverage"])
+    write_prepared(args.out, n_max)
     summary["n_max"] = n_max
     summary["legal_assignments"] = assignment_table(n_max).size
     summary["pairs"] = len(assignment_table(n_max).pairs)

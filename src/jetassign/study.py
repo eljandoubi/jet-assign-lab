@@ -1,5 +1,6 @@
 """Shared setup of the labelled pool, the validation events and the test events."""
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,12 +27,34 @@ class Study:
 
 
 def subset(labelled: Labelled, rows: np.ndarray) -> Labelled:
+PREPARED = "prepared.json"
+
+
+def write_prepared(npz: Path, n_max: int) -> None:
+    """Store the candidate set size next to the prepared events."""
+    (npz / PREPARED).write_text(json.dumps({"n_max": n_max}) + "\n")
+
+
+def prepared_n_max(npz: Path, requested: int | None = None) -> int:
+    """Candidate set size of the prepared events; a different request is refused."""
+    path = npz / PREPARED
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing: run scripts/prepare.py first")
+    stored = int(json.loads(path.read_text())["n_max"])
+    if requested is not None and requested != stored:
+        raise ValueError(
+            f"candidate width {requested} conflicts with the {stored} stored "
+            f"with the prepared events in {npz}"
+        )
+    return stored
+
+
     return Labelled(labelled.jets[rows], labelled.n_jets[rows], labelled.truth[rows])
 
 
-def load_study(npz: Path, n_max: int = 8, n_valid: int = 2000) -> Study:
+def load_study(npz: Path, n_max: int | None = None, n_valid: int = 2000) -> Study:
     """Matched HH training events, split into validation and pool rows."""
-    table = assignment_table(n_max)
+    table = assignment_table(prepared_n_max(npz, n_max))
     normaliser = load_normaliser(npz / "normaliser.npz")
     labelled = labelled_events(load_events(npz / "hh_train.npz"), table)
     valid_rows, pool_rows = split_pool(labelled.truth, n_valid)

@@ -8,6 +8,7 @@ import torch
 
 from jetassign.data import load_events, load_normaliser, model_inputs
 from jetassign.model import JetEncoder, MaskedJetModel, count_parameters
+from jetassign.study import prepared_n_max
 from jetassign.train import masked_eval, pretrain
 
 CORPUS = ("hhh_train", "qcd_train")
@@ -29,7 +30,7 @@ def main() -> None:
     parser.add_argument("--batch", type=int, default=512)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--n-max", type=int, default=8)
+    parser.add_argument("--n-max", type=int, help="must equal the prepared width")
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
@@ -37,7 +38,8 @@ def main() -> None:
     args.results.mkdir(parents=True, exist_ok=True)
 
     normaliser = load_normaliser(args.npz / "normaliser.npz")
-    parts = [tensors(args.npz / f"{n}.npz", normaliser, args.n_max) for n in CORPUS]
+    n_max = prepared_n_max(args.npz, args.n_max)
+    parts = [tensors(args.npz / f"{n}.npz", normaliser, n_max) for n in CORPUS]
     x = torch.cat([part[0] for part in parts])
     pad = torch.cat([part[1] for part in parts])
 
@@ -50,7 +52,7 @@ def main() -> None:
     untrained = MaskedJetModel(JetEncoder())
     sanity = {}
     for name in SANITY:
-        xs, ps = tensors(args.npz / f"{name}.npz", normaliser, args.n_max)
+        xs, ps = tensors(args.npz / f"{name}.npz", normaliser, n_max)
         sanity[name] = {
             **masked_eval(model, xs, ps),
             "untrained": masked_eval(untrained, xs, ps)["model"],
@@ -58,6 +60,7 @@ def main() -> None:
     record = {
         "corpus": list(CORPUS),
         "events": len(x),
+        "n_max": n_max,
         "steps": args.steps,
         "batch": args.batch,
         "lr": args.lr,

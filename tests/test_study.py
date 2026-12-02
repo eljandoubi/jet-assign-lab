@@ -4,7 +4,13 @@ import pytest
 from jetassign.assign import assignment_table, truth_index
 from jetassign.data import Events, fit_normaliser, save_events, save_normaliser
 from jetassign.metrics import headline, load_outcomes, outcomes, save_outcomes
-from jetassign.study import load_study, load_test, subset
+from jetassign.study import (
+    load_study,
+    load_test,
+    prepared_n_max,
+    subset,
+    write_prepared,
+)
 
 
 def hand_made_outcomes():
@@ -44,7 +50,7 @@ def test_outcomes_round_trip(tmp_path):
     assert np.allclose(again.confidence, result.confidence)
 
 
-def write_tiny_npz(folder):
+def write_tiny_npz(folder, n_max=5):
     jets = np.zeros((4, 10, 5), dtype=np.float32)
     jets[:, :6, 0] = [90, 80, 70, 60, 50, 40]
     jets[:, :6, 3] = 5.0
@@ -59,11 +65,12 @@ def write_tiny_npz(folder):
     save_events(folder / "hh_train.npz", events)
     save_events(folder / "hh_test.npz", events)
     save_normaliser(folder / "normaliser.npz", fit_normaliser(jets, events.n_jets))
+    write_prepared(folder, n_max)
 
 
 def test_study_splits_the_matched_events_inside_the_candidate_set(tmp_path):
     write_tiny_npz(tmp_path)
-    study = load_study(tmp_path, n_max=5, n_valid=1)
+    study = load_study(tmp_path, n_valid=1)
     assert study.table.size == 15
     assert len(study.valid_rows) == 1 and len(study.pool_rows) == 2
     assert len(study.labelled.truth) == 3
@@ -71,8 +78,32 @@ def test_study_splits_the_matched_events_inside_the_candidate_set(tmp_path):
 
 
 def test_test_events_keep_the_ones_outside_the_candidate_set(tmp_path):
-    write_tiny_npz(tmp_path)
-    test = load_test(tmp_path, load_study(tmp_path, n_max=4, n_valid=1).table)
+    write_tiny_npz(tmp_path, n_max=4)
+    test = load_test(tmp_path, load_study(tmp_path, n_valid=1).table)
     assert test.truth.tolist()[0] >= 0
     assert (test.truth < 0).sum() == 1
     assert len(subset(test, np.array([0, 2])).truth) == 2
+
+
+def test_the_candidate_width_is_the_one_stored_with_the_prepared_events(tmp_path):
+    write_tiny_npz(tmp_path, n_max=5)
+    assert prepared_n_max(tmp_path) == 5
+    assert prepared_n_max(tmp_path, 5) == 5
+    assert load_study(tmp_path, n_valid=1).table.n_max == 5
+    write_prepared(tmp_path, 6)
+    assert load_study(tmp_path, n_valid=1).table.size == 45
+
+
+def test_a_width_that_differs_from_the_stored_one_is_refused(tmp_path):
+    write_tiny_npz(tmp_path, n_max=5)
+    with pytest.raises(ValueError, match="conflicts"):
+        prepared_n_max(tmp_path, 8)
+    with pytest.raises(ValueError, match="conflicts"):
+        load_study(tmp_path, n_max=4, n_valid=1)
+
+
+def test_prepared_events_without_a_stored_width_are_refused(tmp_path):
+    write_tiny_npz(tmp_path)
+    (tmp_path / "prepared.json").unlink()
+    with pytest.raises(FileNotFoundError, match="prepare.py"):
+        load_study(tmp_path, n_valid=1)
