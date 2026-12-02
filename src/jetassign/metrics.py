@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.stats import t as student_t
 
 from jetassign.assign import AssignmentTable
 
@@ -102,6 +103,36 @@ def bootstrap_means(values, n_boot: int = 2000, seed: int = 0, level: float = 0.
         stats[b] = values[rng.integers(0, n, n)].mean(axis=0)
     low, high = np.percentile(stats, [50 * (1 - level), 50 * (1 + level)], axis=0)
     return values.mean(axis=0), low, high
+
+
+def bootstrap_seed_means(
+    values, n_boot: int = 2000, seed: int = 0, level: float = 0.95
+):
+    """Means over events and seeds; each resample draws the seeds, then the events."""
+    values = np.asarray(values, dtype=float)
+    n_events, n_seeds, width = values.shape
+    flat = values.reshape(n_events, n_seeds * width)
+    event_rng, seed_rng = np.random.default_rng(seed), np.random.default_rng(seed + 1)
+    means = np.empty((n_boot, width))
+    for b in range(n_boot):
+        drawn = event_rng.integers(0, n_events, n_events)
+        counts = np.bincount(drawn, minlength=n_events)
+        per_seed = (counts @ flat).reshape(n_seeds, width) / n_events
+        means[b] = per_seed[seed_rng.integers(0, n_seeds, n_seeds)].mean(axis=0)
+    low, high = np.percentile(means, [50 * (1 - level), 50 * (1 + level)], axis=0)
+    return values.mean(axis=(0, 1)), low, high
+
+
+def seed_t_interval(values, level: float = 0.95) -> tuple[float, float, float]:
+    """Mean and t interval of one value per seed, such as a paired difference."""
+    values = np.asarray(values, dtype=float)
+    n = len(values)
+    half = student_t.ppf(0.5 + level / 2, n - 1) * values.std(ddof=1) / np.sqrt(n)
+    return (
+        float(values.mean()),
+        float(values.mean() - half),
+        float(values.mean() + half),
+    )
 
 
 @dataclass

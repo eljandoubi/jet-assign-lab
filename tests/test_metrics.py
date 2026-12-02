@@ -6,6 +6,7 @@ from jetassign.metrics import (
     assignment_hits,
     bootstrap_ci,
     bootstrap_means,
+    bootstrap_seed_means,
     brier_per_event,
     brier_score,
     expected_calibration_error,
@@ -13,6 +14,7 @@ from jetassign.metrics import (
     outcomes_from_posterior,
     posterior,
     reliability,
+    seed_t_interval,
     selective_accuracy,
     truth_rank,
 )
@@ -130,6 +132,32 @@ def test_bootstrap_means_matches_the_scalar_bootstrap_column_by_column():
         expected = bootstrap_ci(values[:, column], n_boot=100, seed=2)
         got = (mean[column], low[column], high[column])
         assert got == pytest.approx(expected)
+
+
+def test_seed_bootstrap_of_one_seed_is_the_event_bootstrap():
+    values = np.random.default_rng(0).normal(size=(200, 2))
+    mean, low, high = bootstrap_seed_means(values[:, None, :], n_boot=100, seed=2)
+    expected = bootstrap_means(values, n_boot=100, seed=2)
+    assert mean.tolist() == pytest.approx(expected[0].tolist())
+    assert low.tolist() == pytest.approx(expected[1].tolist())
+    assert high.tolist() == pytest.approx(expected[2].tolist())
+
+
+def test_seed_bootstrap_spreads_over_seeds_when_the_events_do_not_differ():
+    values = np.tile(np.arange(10.0), (50, 1))[:, :, None]
+    mean, low, high = bootstrap_seed_means(values, n_boot=2000, seed=1)
+    assert mean[0] == 4.5
+    # the seeds 0 to 9 have variance 8.25, so the standard error is 0.91 and a
+    # 95 percent interval is about 3.6 wide
+    assert 3.2 < high[0] - low[0] < 4.0
+    assert low[0] < 4.5 < high[0]
+
+
+def test_t_interval_over_five_seeds_uses_the_student_quantile():
+    mean, low, high = seed_t_interval([1.0, 2.0, 3.0, 4.0, 5.0])
+    # standard error sqrt(2.5 / 5) = 0.7071 and t(0.975, 4) = 2.7764
+    assert mean == 3.0
+    assert (low, high) == pytest.approx((3 - 1.9632, 3 + 1.9632), abs=1e-3)
 
 
 def test_brier_per_event_on_hand_made_posteriors():
