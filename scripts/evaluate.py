@@ -236,6 +236,7 @@ def main() -> None:
     result = {
         "events": len(test.truth),
         "inside_share": float(np.mean(test.truth >= 0)),
+        "btag_values": np.unique(test.jets[..., 4]).tolist(),
         "chance": chance_level(test.n_jets, table.n_max),
         "n_boot": n_boot,
         "runs": runs,
