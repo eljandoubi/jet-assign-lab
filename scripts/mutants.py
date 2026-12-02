@@ -29,8 +29,8 @@ FAULTS = [
     ),
     ("metrics.py", "squared + 1)", "squared)"),
     ("metrics.py", "np.argsort(-confidence", "np.argsort(confidence"),
-    ("metrics.py", ".any(axis=2).sum(axis=1)", ".any(axis=2).any(axis=1)"),
-    ("metrics.py", "np.where(legal, scores, -np.inf)", "scores"),
+    ("metrics.py", "first.astype(int) + second", "first.astype(int) | second"),
+    ("metrics.py", "masked = np.where(legal, scores, -np.inf)", "masked = scores"),
     ("baselines.py", "np.abs(mass[:, second] - target)", "(mass[:, second] - target)"),
     ("baselines.py", "-jets[..., BTAG], 1.0", "jets[..., BTAG], 1.0"),
     ("baselines.py", "float(np.median(", "float(np.mean("),
@@ -41,6 +41,84 @@ FAULTS = [
     ("model.py", "first + second, first * second", "first + second, first - second"),
     ("verdict.py", "if low >= threshold:", "if low > threshold:"),
     ("verdict.py", "if all(high < threshold", "if any(high < threshold"),
+    # faults found by an independent review
+    ("train.py", "model.encoder.load_state_dict(encoder_state)", "pass"),
+    ("train.py", 'reduction="sum"', 'reduction="mean"'),
+    ("train.py", "return error[hidden].mean()", "return error[~pad].mean()"),
+    (
+        "metrics.py",
+        "posterior(scores, legal).max(axis=1)",
+        "posterior(scores, np.ones_like(legal)).max(axis=1)",
+    ),
+    (
+        "metrics.py",
+        "truth_rank(prob, truth, legal)",
+        "truth_rank(prob, truth, np.ones_like(legal))",
+    ),
+    (
+        "baselines.py",
+        "usable = real[:, table.pairs[:, 0]] & real[:, table.pairs[:, 1]]",
+        "usable = np.ones_like(labels)",
+    ),
+    ("baselines.py", "keep = truth >= 0", "keep = truth >= -1"),
+    ("data.py", "np.log1p(np.maximum(mass, 0.0)),", "np.maximum(mass, 0.0),"),
+    ("physics.py", "np.log((pt + 1.0) / 101.0)", "((pt - 100.0) / 101.0)"),
+    (
+        "model.py",
+        "return self.norm(self.blocks(tokens, src_key_padding_mask=pad))",
+        "return self.blocks(tokens, src_key_padding_mask=pad)",
+    ),
+    # the masked pretraining, the tie rule, the seed bootstrap and the slot counts
+    ("train.py", "draw.argmin(dim=1)", "draw.argmax(dim=1)"),
+    ("train.py", "visible = ~(hidden | pb)", "visible = ~hidden"),
+    (
+        "train.py",
+        "learned += ((predicted - target) ** 2).mean(dim=-1)",
+        "learned += ((predicted - target) ** 2).sum(dim=-1)",
+    ),
+    (
+        "model.py",
+        "tokens = torch.where(hidden[..., None], self.mask_token, tokens)",
+        "pass",
+    ),
+    (
+        "model.py",
+        "if (hidden.sum(dim=1) != 1).any():",
+        "if (hidden.sum(dim=1) > 1).any():",
+    ),
+    (
+        "metrics.py",
+        "np.where(tied, assignment_hits(truth, table), 2).min(axis=1)",
+        "np.where(tied, assignment_hits(truth, table), 0).max(axis=1)",
+    ),
+    (
+        "metrics.py",
+        "tied = scores == scores.max(axis=1, keepdims=True)",
+        "tied = scores >= scores.max(axis=1, keepdims=True) - 1.0",
+    ),
+    (
+        "metrics.py",
+        "top_pairs(np.where(legal, scores, -np.inf), truth, table)",
+        "top_pairs(scores, truth, table)",
+    ),
+    ("metrics.py", "np.where(legal, prob, 0.0).max(axis=1)", "prob.max(axis=1)"),
+    (
+        "baselines.py",
+        "islice(stages, self.best_iter - 1, None)",
+        "islice(stages, self.best_iter, None)",
+    ),
+    (
+        "metrics.py",
+        "per_seed[seed_rng.integers(0, n_seeds, n_seeds)].mean(axis=0)",
+        "per_seed.mean(axis=0)",
+    ),
+    (
+        "metrics.py",
+        "student_t.ppf(0.5 + level / 2, n - 1)",
+        "student_t.ppf(0.5 + level / 2, n)",
+    ),
+    ("slots.py", "others = real[inside] & ~member", "others = real[inside]"),
+    ("slots.py", "btag[real[:, i], i].mean()", "btag[:, i].mean()"),
 ]
 TESTS = {
     "assign.py": "tests/test_assign.py",
@@ -52,6 +130,7 @@ TESTS = {
     "train.py": "tests/test_train.py",
     "model.py": "tests/test_model.py",
     "verdict.py": "tests/test_verdict.py",
+    "slots.py": "tests/test_slots.py",
 }
 
 

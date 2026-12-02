@@ -11,8 +11,8 @@
 11 metrics.py: 'np.abs(accuracy - mean_confidence)' -> '(accuracy - mean_confidence)': caught
 12 metrics.py: 'squared + 1)' -> 'squared)': caught
 13 metrics.py: 'np.argsort(-confidence' -> 'np.argsort(confidence': caught
-14 metrics.py: '.any(axis=2).sum(axis=1)' -> '.any(axis=2).any(axis=1)': caught
-15 metrics.py: 'np.where(legal, scores, -np.inf)' -> 'scores': caught
+14 metrics.py: 'first.astype(int) + second' -> 'first.astype(int) | second': caught
+15 metrics.py: 'masked = np.where(legal, scores, -np.inf)' -> 'masked = scores': caught
 16 baselines.py: 'np.abs(mass[:, second] - target)' -> '(mass[:, second] - target)': caught
 17 baselines.py: '-jets[..., BTAG], 1.0' -> 'jets[..., BTAG], 1.0': caught
 18 baselines.py: 'float(np.median(' -> 'float(np.mean(': caught
@@ -23,4 +23,28 @@
 23 model.py: 'first + second, first * second' -> 'first + second, first - second': caught
 24 verdict.py: 'if low >= threshold:' -> 'if low > threshold:': caught
 25 verdict.py: 'if all(high < threshold' -> 'if any(high < threshold': caught
-25 of 25 caught
+26 train.py: 'model.encoder.load_state_dict(encoder_state)' -> 'pass': caught
+27 train.py: 'reduction="sum"' -> 'reduction="mean"': caught
+28 train.py: 'return error[hidden].mean()' -> 'return error[~pad].mean()': caught
+29 metrics.py: 'posterior(scores, legal).max(axis=1)' -> 'posterior(scores, np.ones_like(legal)).max(axis=1)': caught
+30 metrics.py: 'truth_rank(prob, truth, legal)' -> 'truth_rank(prob, truth, np.ones_like(legal))': caught
+31 baselines.py: 'usable = real[:, table.pairs[:, 0]] & real[:, table.pairs[:, 1]]' -> 'usable = np.ones_like(labels)': caught
+32 baselines.py: 'keep = truth >= 0' -> 'keep = truth >= -1': caught
+33 data.py: 'np.log1p(np.maximum(mass, 0.0)),' -> 'np.maximum(mass, 0.0),': caught
+34 physics.py: 'np.log((pt + 1.0) / 101.0)' -> '((pt - 100.0) / 101.0)': caught
+35 model.py: 'return self.norm(self.blocks(tokens, src_key_padding_mask=pad))' -> 'return self.blocks(tokens, src_key_padding_mask=pad)': caught
+36 train.py: 'draw.argmin(dim=1)' -> 'draw.argmax(dim=1)': caught
+37 train.py: 'visible = ~(hidden | pb)' -> 'visible = ~hidden': caught
+38 train.py: 'learned += ((predicted - target) ** 2).mean(dim=-1)' -> 'learned += ((predicted - target) ** 2).sum(dim=-1)': caught
+39 model.py: 'tokens = torch.where(hidden[..., None], self.mask_token, tokens)' -> 'pass': caught
+40 model.py: 'if (hidden.sum(dim=1) != 1).any():' -> 'if (hidden.sum(dim=1) > 1).any():': caught
+41 metrics.py: 'np.where(tied, assignment_hits(truth, table), 2).min(axis=1)' -> 'np.where(tied, assignment_hits(truth, table), 0).max(axis=1)': caught
+42 metrics.py: 'tied = scores == scores.max(axis=1, keepdims=True)' -> 'tied = scores >= scores.max(axis=1, keepdims=True) - 1.0': caught
+43 metrics.py: 'top_pairs(np.where(legal, scores, -np.inf), truth, table)' -> 'top_pairs(scores, truth, table)': caught
+44 metrics.py: 'np.where(legal, prob, 0.0).max(axis=1)' -> 'prob.max(axis=1)': caught
+45 baselines.py: 'islice(stages, self.best_iter - 1, None)' -> 'islice(stages, self.best_iter, None)': caught
+46 metrics.py: 'per_seed[seed_rng.integers(0, n_seeds, n_seeds)].mean(axis=0)' -> 'per_seed.mean(axis=0)': caught
+47 metrics.py: 'student_t.ppf(0.5 + level / 2, n - 1)' -> 'student_t.ppf(0.5 + level / 2, n)': caught
+48 slots.py: 'others = real[inside] & ~member' -> 'others = real[inside]': caught
+49 slots.py: 'btag[real[:, i], i].mean()' -> 'btag[:, i].mean()': caught
+49 of 49 caught
