@@ -105,3 +105,51 @@ def test_boosted_trees_learn_a_clean_mass_and_angle_signal():
     scores, _ = scorer.scores(test, np.full(200, 4), table)
     hits = scores.argmax(axis=1) == truth_index(table, test_targets)
     assert hits.mean() > 0.9
+
+
+class Stub:
+    """A stand-in classifier that keeps its training rows and replays fixed stages."""
+
+    def __init__(self, stages):
+        self.stages = stages
+
+    def fit(self, features, labels):
+        self.features, self.labels = features, labels
+
+    def staged_decision_function(self, features):
+        for logits in self.stages:
+            yield np.tile(logits, len(features) // len(logits))
+
+
+def test_the_scorer_trains_on_pairs_of_real_jets_of_events_with_a_truth_only():
+    table = assignment_table(6)
+    n_jets = np.array([4, 6, 5])
+    jets = np.zeros((3, 6, 5), dtype=np.float32)
+    jets[:, :, 0] = np.arange(60.0, 0.0, -10.0)
+    jets[2, :, 0] = 0.0
+    truth = truth_index(table, np.array([[0, 1, 2, 3], [0, 2, 4, 5], [0, 1, 2, 3]]))
+    truth[2] = -1
+    scorer = PairScorer()
+    scorer.model = Stub([np.zeros(15)])
+    scorer.fit(jets, n_jets, truth, table)
+    # 6 pairs among 4 jets plus 15 among 6, and the third event is left out
+    assert scorer.model.features.shape == (21, 7)
+    assert scorer.model.labels.sum() == 4
+
+
+def test_the_scorer_keeps_the_stage_with_the_lowest_loss_on_events_with_a_truth():
+    table = assignment_table(4)
+    jets = np.zeros((2, 4, 5), dtype=np.float32)
+    validation = (jets, np.array([4, 4]), np.array([0, -1]))
+    # pairs are 01, 02, 03, 12, 13, 23 and the assignments pair (01, 23), (02, 13)
+    # and (03, 12): stage 1 scores them 0, 0, 2 and stage 2 scores them 4, 0, 0
+    stages = [np.array([0, 0, 1, 1, 0, 0.0]), np.array([2, 0, 0, 0, 0, 2.0])]
+    scorer = PairScorer()
+    scorer.model = Stub(stages)
+    scorer.fit(jets[:1], np.array([4]), np.array([0]), table, validation)
+    assert scorer.best_iter == 2
+    scores, legal = scorer.scores(jets, np.array([4, 4]), table)
+    assert legal.all()
+    assert scores.tolist() == [[4.0, 0.0, 0.0]] * 2
+    scorer.best_iter = 1
+    assert scorer.scores(jets, np.array([4, 4]), table)[0][0].tolist() == [0, 0, 2]
