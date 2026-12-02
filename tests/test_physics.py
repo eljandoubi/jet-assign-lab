@@ -72,3 +72,12 @@ def test_pair_table_holds_mass_pt_dr_btags_and_pts():
     assert table[0, 0, 3:5].tolist() == [1.0, 0.0]
     assert table[0, 1, 3:5].tolist() == [1.0, 1.0]
     assert table[0, 1, 5:].tolist() == [62.5, 62.5]
+
+
+def test_pair_table_columns_start_with_mass_then_pt_then_delta_r():
+    table = pair_table(make_jets(), PAIRS)
+    # the back to back pair has mass 125 and no pt, the perpendicular one has
+    # mass and pt of 62.5 times the square root of two
+    assert table[0, 0, :3].tolist() == pytest.approx([125.0, 0.0, np.pi], abs=1e-3)
+    root = 62.5 * 2**0.5
+    assert table[0, 1, :3].tolist() == pytest.approx([root, root, np.pi / 2], abs=1e-3)
