@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 import torch
@@ -7,6 +9,8 @@ from jetassign.assign import assignment_table, truth_index
 from jetassign.data import Labelled, fit_normaliser
 from jetassign.model import AssignmentModel, JetEncoder, MaskedJetModel
 from jetassign.train import (
+    AssignmentData,
+    build_model,
     fit_assignment,
     hide_one_jet,
     learning_rate_factor,
@@ -28,6 +32,13 @@ class Fixed(nn.Module):
 
     def forward(self, *inputs):
         return self.output
+
+
+class Echo(nn.Module):
+    """A stand-in assignment model whose scores are its first input."""
+
+    def forward(self, x, *rest):
+        return x
 
 
 def test_learning_rate_warms_up_then_decays_to_a_tenth():
@@ -153,6 +164,43 @@ def test_masked_pretraining_learns_to_negate_the_other_jet():
     result = masked_eval(model, x, pad)
     assert result["visible_mean"] > 3.0
     assert result["model"] < 0.3 * result["constant_mean"]
+
+
+def test_build_model_loads_the_encoder_and_keeps_the_seeded_head():
+    table = assignment_table(4)
+    torch.manual_seed(99)
+    donor = JetEncoder().state_dict()
+    plain = build_model(table, seed=5)
+    loaded = build_model(table, seed=5, encoder_state=donor)
+    for name, value in loaded.encoder.state_dict().items():
+        assert torch.equal(value, donor[name])
+    assert not torch.equal(plain.encoder.embed.weight, loaded.encoder.embed.weight)
+    for name, value in plain.head.state_dict().items():
+        assert torch.equal(value, loaded.head.state_dict()[name])
+    again = build_model(table, seed=5)
+    assert torch.equal(plain.encoder.embed.weight, again.encoder.embed.weight)
+    other = build_model(table, seed=6)
+    assert not torch.equal(plain.encoder.embed.weight, other.encoder.embed.weight)
+
+
+def test_mean_loss_is_the_mean_cross_entropy_whatever_the_batch_size():
+    log = math.log
+    scores = torch.tensor(
+        [
+            [0.0, 0.0, 0.0],
+            [log(2), 0.0, 0.0],
+            [0.0, log(3), 0.0],
+            [0.0, 0.0, 0.0],
+            [log(4), 0.0, 0.0],
+        ]
+    )
+    truth = torch.tensor([0, 0, 1, 2, 2])
+    pad = torch.zeros(5, 3, dtype=torch.bool)
+    data = AssignmentData(scores, pad, torch.zeros(5, 1), torch.full((5,), 3), truth)
+    # the five losses are log 3, log 2, log(5 / 3), log 3 and log 6
+    expected = log(3 * 2 * (5 / 3) * 3 * 6) / 5
+    for batch_size in (1, 2, 5):
+        assert mean_loss(Echo(), data, batch_size) == pytest.approx(expected, rel=1e-5)
 
 
 def test_fit_learns_a_clean_signal_and_restores_the_best_state():
