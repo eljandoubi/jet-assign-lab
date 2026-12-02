@@ -9,10 +9,7 @@ from jetassign.baselines import (
     median_true_mass,
     pair_labels,
 )
-
-
-def massless(pt, phi, btag=0.0):
-    return [pt, 0.0, phi, 0.0, btag]
+from synthetic import massless, synthetic_events
 
 
 def as_pairs(table, index):
@@ -91,29 +88,6 @@ def test_pair_labels_mark_the_two_true_pairs():
     # pairs are (0,1) (0,2) (0,3) (1,2) (1,3) (2,3)
     assert labels[0].tolist() == [True, False, False, False, False, True]
     assert labels[1].tolist() == [False, True, False, False, True, False]
-
-
-def opposite(phi):
-    return phi - np.pi if phi > 0 else phi + np.pi
-
-
-def synthetic_events(rng, n):
-    """Two back-to-back pairs of about 125 GeV, slots shuffled, truth slots known."""
-    jets = np.zeros((n, 4, 5), dtype=np.float32)
-    targets = np.zeros((n, 4), dtype=np.int64)
-    for e in range(n):
-        phi = rng.uniform(-np.pi, np.pi, size=2)
-        pt = rng.uniform(55, 70, size=2)
-        rows = [
-            massless(pt[0], phi[0]),
-            massless(pt[0], opposite(phi[0])),
-            massless(pt[1], phi[1]),
-            massless(pt[1], opposite(phi[1])),
-        ]
-        slot = rng.permutation(4)
-        jets[e, slot] = np.array(rows, dtype=np.float32)
-        targets[e] = slot
-    return jets, targets
 
 
 def test_boosted_trees_learn_a_clean_mass_and_angle_signal():
