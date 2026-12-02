@@ -25,12 +25,18 @@ def truth_rank(scores: np.ndarray, truth: np.ndarray, legal: np.ndarray) -> np.n
     return np.where(truth >= 0, rank, scores.shape[1] + 1)
 
 
-def correct_pairs(pred: np.ndarray, truth: np.ndarray, table: AssignmentTable):
-    """Number of predicted pairs (0, 1 or 2) that are true pairs."""
-    guessed = table.pair_ids[pred]
+def assignment_hits(truth: np.ndarray, table: AssignmentTable) -> np.ndarray:
+    """True pairs (0, 1 or 2) of each assignment; zero when the truth is outside."""
     actual = table.pair_ids[np.where(truth >= 0, truth, 0)]
-    hits = (guessed[:, :, None] == actual[:, None, :]).any(axis=2).sum(axis=1)
-    return np.where(truth >= 0, hits, 0)
+    first = (table.pair_ids[None, :, :1] == actual[:, None, :]).any(axis=2)
+    second = (table.pair_ids[None, :, 1:] == actual[:, None, :]).any(axis=2)
+    return np.where((truth >= 0)[:, None], first.astype(int) + second, 0)
+
+
+def top_pairs(scores: np.ndarray, truth: np.ndarray, table: AssignmentTable):
+    """True pairs of the top-scored assignment; a tie counts against the method."""
+    tied = scores == scores.max(axis=1, keepdims=True)
+    return np.where(tied, assignment_hits(truth, table), 2).min(axis=1)
 
 
 def brier_per_event(prob: np.ndarray, truth: np.ndarray) -> np.ndarray:
@@ -119,11 +125,10 @@ class Outcomes:
 
 
 def outcomes(scores, truth, legal, table: AssignmentTable) -> Outcomes:
-    prob = posterior(scores, legal)
     return Outcomes(
         truth_rank(scores, truth, legal),
-        correct_pairs(scores.argmax(axis=1), truth, table),
-        prob.max(axis=1),
+        top_pairs(np.where(legal, scores, -np.inf), truth, table),
+        posterior(scores, legal).max(axis=1),
     )
 
 
@@ -131,8 +136,8 @@ def outcomes_from_posterior(prob, truth, legal, table: AssignmentTable) -> Outco
     """Outcomes of a posterior given directly, such as an ensemble mean."""
     return Outcomes(
         truth_rank(prob, truth, legal),
-        correct_pairs(prob.argmax(axis=1), truth, table),
-        prob.max(axis=1),
+        top_pairs(np.where(legal, prob, -np.inf), truth, table),
+        np.where(legal, prob, 0.0).max(axis=1),
     )
 
 

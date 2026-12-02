@@ -3,12 +3,13 @@ import pytest
 
 from jetassign.assign import assignment_table, truth_index
 from jetassign.metrics import (
+    assignment_hits,
     bootstrap_ci,
     bootstrap_means,
     brier_per_event,
     brier_score,
-    correct_pairs,
     expected_calibration_error,
+    outcomes,
     outcomes_from_posterior,
     posterior,
     reliability,
@@ -50,16 +51,19 @@ def test_posterior_is_a_softmax_over_legal_assignments():
     assert posterior(scores, legal)[0].tolist() == pytest.approx([0.25, 0.75, 0.0])
 
 
-def test_correct_pairs_counts_zero_one_or_two_true_pairs():
+def test_assignment_hits_count_zero_one_or_two_true_pairs():
     table = assignment_table(5)
-    truth = truth_index(table, np.array([[0, 1, 2, 3]] * 3))
-    pred = truth_index(table, np.array([[0, 1, 2, 3], [0, 1, 2, 4], [0, 2, 1, 3]]))
-    assert correct_pairs(pred, truth, table).tolist() == [2, 1, 0]
+    truth = truth_index(table, np.array([[0, 1, 2, 3]]))
+    hits = assignment_hits(truth, table)[0]
+    named = truth_index(table, np.array([[0, 1, 2, 3], [0, 1, 2, 4], [0, 2, 1, 3]]))
+    assert hits[named].tolist() == [2, 1, 0]
+    # of the 15 assignments, 1 has both pairs, 4 share one pair and 10 share none
+    assert np.bincount(hits).tolist() == [10, 4, 1]
 
 
-def test_correct_pairs_is_zero_when_the_truth_is_outside():
+def test_assignment_hits_are_zero_when_the_truth_is_outside():
     table = assignment_table(5)
-    assert correct_pairs(np.array([0]), np.array([-1]), table).tolist() == [0]
+    assert assignment_hits(np.array([-1]), table).sum() == 0
 
 
 def test_brier_score_on_hand_made_posteriors():
@@ -141,3 +145,36 @@ def test_outcomes_from_a_posterior_rank_by_probability():
     assert found.rank.tolist() == [2]
     assert found.confidence.tolist() == [0.5]
     assert found.pairs.tolist() == [0]
+
+
+def test_a_tie_for_the_top_score_counts_against_the_method_in_every_measure():
+    table = assignment_table(5)
+    both = truth_index(table, np.array([[0, 1, 2, 3], [0, 1, 2, 4]]))
+    scores = np.zeros((2, table.size))
+    scores[:, both] = 1.0
+    found = outcomes(scores, both, np.ones_like(scores, dtype=bool), table)
+    assert found.rank.tolist() == [2, 2]
+    assert found.exact.tolist() == [False, False]
+    # the two tied assignments share one pair, so the worse of them has one true pair
+    assert found.pairs.tolist() == [1, 1]
+    assert found.per_higgs.tolist() == [0.5, 0.5]
+
+
+def test_outcomes_ignore_illegal_assignments_in_rank_pairs_and_confidence():
+    table = assignment_table(4)
+    scores = np.array([[1.0, 2.0, 100.0]])
+    legal = np.array([[True, True, False]])
+    found = outcomes(scores, np.array([1]), legal, table)
+    assert found.rank.tolist() == [1]
+    assert found.pairs.tolist() == [2]
+    assert found.confidence[0] == pytest.approx(1 / (1 + np.exp(-1)))
+
+
+def test_outcomes_from_a_posterior_ignore_mass_on_illegal_assignments():
+    table = assignment_table(4)
+    prob = np.array([[0.2, 0.3, 0.5]])
+    legal = np.array([[True, True, False]])
+    found = outcomes_from_posterior(prob, np.array([1]), legal, table)
+    assert found.rank.tolist() == [1]
+    assert found.pairs.tolist() == [2]
+    assert found.confidence.tolist() == [0.3]
