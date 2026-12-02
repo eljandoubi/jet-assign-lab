@@ -42,7 +42,7 @@ def pair_kinematics(jets: np.ndarray, pairs: np.ndarray):
 
 
 def pair_inputs(mass: np.ndarray, pt: np.ndarray, dr: np.ndarray) -> np.ndarray:
-    """Scaled pair features for the network: log(m/125), dR/3, log(pT/100)."""
+    """Pair features of the network: log((m + 1) / 126), dR / 3, log((pT + 1) / 101)."""
     columns = [np.log((mass + 1.0) / 126.0), dr / 3.0, np.log((pt + 1.0) / 101.0)]
     return np.stack(columns, axis=-1).astype(np.float32)
 
