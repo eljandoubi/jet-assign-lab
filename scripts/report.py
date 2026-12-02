@@ -251,7 +251,7 @@ def draw(results: Path, ev: dict, ens) -> list[Path]:
     axis.set_xscale("log")
     axis.set_xlabel("labelled events")
     axis.set_ylabel("exact assignment accuracy, %")
-    axis.legend(fontsize=8)
+    axis.legend(fontsize=8, loc="lower right")
     figure.tight_layout()
     paths = [results / "label_budget.png"]
     figure.savefig(paths[0], dpi=100)
