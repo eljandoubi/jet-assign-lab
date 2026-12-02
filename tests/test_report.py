@@ -128,12 +128,16 @@ def test_calibration_table_gives_the_member_ranges_next_to_the_ensemble():
             "top3": 0.86,
             "ece": {"mean": 0.03, "low": 0.025, "high": 0.035},
             "brier": {"mean": 0.474},
+            "reliability": {
+                "confidence": [0.3, 0.6, 0.9],
+                "accuracy": [0.4, 0.5, 0.95],
+            },
         },
     }
     row = report.calibration_table({"cells": {"scratch_n1000": cell}}).splitlines()[2]
     assert row == (
         "| scratch, 1,000 labels | 65.0 | 86.0 | 0.010 to 0.020 "
-        "| 0.030 [0.025, 0.035] | 0.400 to 0.500 | 0.474 |"
+        "| 0.030 [0.025, 0.035] | 0.400 to 0.500 | 0.474 | 2 of 3 |"
     )
 
 

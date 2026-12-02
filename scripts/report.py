@@ -229,6 +229,9 @@ def calibration_table(ens: dict) -> str:
         e, s = cell["ensemble"], cell["single"]
         singles = f"{min(s['ece']):.3f} to {max(s['ece']):.3f}"
         brier_singles = f"{min(s['brier']):.3f} to {max(s['brier']):.3f}"
+        curve = e["reliability"]
+        pairs = zip(curve["accuracy"], curve["confidence"], strict=True)
+        above = sum(a > c for a, c in pairs)
         ece = e["ece"]
         brier = e["brier"]["mean"]
         rows.append(
@@ -240,6 +243,7 @@ def calibration_table(ens: dict) -> str:
                 f"{ece['mean']:.3f} [{ece['low']:.3f}, {ece['high']:.3f}]",
                 brier_singles,
                 f"{brier:.3f}",
+                f"{above} of {len(curve['accuracy'])}",
             ]
         )
     head = [
@@ -250,6 +254,7 @@ def calibration_table(ens: dict) -> str:
         "ECE",
         "Brier of members",
         "Brier",
+        "bins above the diagonal",
     ]
     return table(head, rows)
 
