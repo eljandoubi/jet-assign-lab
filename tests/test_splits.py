@@ -1,6 +1,12 @@
 import numpy as np
 
-from jetassign.splits import budget_subset, shuffle_within_jet_count, split_pool
+from jetassign.assign import assignment_table, legal_mask
+from jetassign.splits import (
+    budget_subset,
+    random_legal_labels,
+    shuffle_within_jet_count,
+    split_pool,
+)
 
 
 def test_validation_and_pool_are_disjoint_and_skip_events_outside_the_set():
@@ -40,3 +46,16 @@ def test_shuffled_truth_keeps_each_jet_count_group_as_a_multiset():
     assert sorted(shuffled[4:].tolist()) == [10, 11, 12, 13]
     assert shuffled.tolist() != truth.tolist()
     assert truth.tolist() == [0, 1, 2, 3, 10, 11, 12, 13]
+
+
+def test_random_labels_are_legal_and_uniform_among_the_legal_assignments():
+    table = assignment_table(6)
+    n_jets = np.array([4] * 3000 + [6] * 3000)
+    labels = random_legal_labels(n_jets, table, seed=0)
+    legal = legal_mask(table, n_jets)
+    assert legal[np.arange(len(n_jets)), labels].all()
+    four = np.bincount(labels[:3000], minlength=table.size)[legal[0]]
+    assert len(four) == 3
+    assert np.all(np.abs(four / 3000 - 1 / 3) < 0.05)
+    six = np.bincount(labels[3000:], minlength=table.size)
+    assert np.all(np.abs(six / 3000 - 1 / 45) < 0.015)
