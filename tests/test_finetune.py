@@ -70,6 +70,19 @@ def test_the_normaliser_plan_has_ten_scratch_seeds_at_100_and_1000_labels():
     ]
 
 
+def test_validation_events_are_never_in_a_training_set(tmp_path, monkeypatch):
+    write_study(tmp_path)
+    arguments = ["--plan", "main", "--arms", "scratch", "--budgets", "100"]
+    calls = run_plan(monkeypatch, tmp_path, *arguments)
+    assert len(calls) == 10
+    valid_keys = event_keys(calls[0][1])
+    assert len(valid_keys) == 2000
+    for train, valid, _ in calls:
+        assert len(train) == 100
+        assert torch.equal(valid.x, calls[0][1].x)
+        assert not valid_keys & event_keys(train)
+
+
 def pool_validation(folder):
     """The validation events standardised with the statistics of the whole pool."""
     study = load_study(folder)
