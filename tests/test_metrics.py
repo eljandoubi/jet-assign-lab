@@ -108,6 +108,36 @@ def test_a_perfectly_calibrated_constant_forecast_has_zero_ece():
     assert expected_calibration_error(confidence, correct, n_bins=1) == pytest.approx(0)
 
 
+def test_registered_bins_split_tied_confidences_so_the_ece_follows_the_row_order():
+    confidence = np.full(4, 0.5)
+    first = expected_calibration_error(confidence, np.array([1, 1, 0, 0]), n_bins=2)
+    second = expected_calibration_error(confidence, np.array([1, 0, 1, 0]), n_bins=2)
+    assert (first, second) == pytest.approx((0.5, 0.0))
+
+
+def test_tied_confidences_share_a_bin_whatever_the_row_order():
+    confidence = np.full(4, 0.5)
+    for correct in ([1, 1, 0, 0], [1, 0, 1, 0]):
+        got = expected_calibration_error(
+            confidence, np.array(correct), n_bins=2, keep_ties=True
+        )
+        assert got == pytest.approx(0.0)
+
+
+def test_a_run_of_ties_over_a_bin_edge_joins_the_bin_that_holds_its_first_member():
+    confidence = np.array([0.2, 0.5, 0.5, 0.5, 0.9])
+    # the bins are {0.2, 0.5, 0.5, 0.5} and {0.9}, with gaps 0.075 and 0.1
+    # and weights 4 and 1; the registered bins split the run of three ties
+    for correct, registered in (([0, 1, 1, 0, 1], 0.24), ([0, 0, 1, 1, 1], 0.16)):
+        correct = np.array(correct)
+        plain = expected_calibration_error(confidence, correct, n_bins=2)
+        tied = expected_calibration_error(confidence, correct, 2, keep_ties=True)
+        assert plain == pytest.approx(registered)
+        assert tied == pytest.approx(0.08)
+    counts = reliability(confidence, np.array([0, 1, 1, 0, 1]), 2, keep_ties=True)[2]
+    assert counts.tolist() == [4, 1]
+
+
 def test_selective_accuracy_keeps_the_most_confident_events():
     confidence = np.array([0.9, 0.8, 0.6, 0.5])
     correct = np.array([1, 1, 0, 1])

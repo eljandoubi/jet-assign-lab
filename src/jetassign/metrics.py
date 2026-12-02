@@ -58,16 +58,38 @@ def equal_mass_bins(confidence: np.ndarray, n_bins: int) -> list[np.ndarray]:
     return [chunk for chunk in np.array_split(order, n_bins) if len(chunk)]
 
 
-def reliability(confidence: np.ndarray, correct: np.ndarray, n_bins: int = 15):
+def tied_bins(confidence: np.ndarray, n_bins: int) -> list[np.ndarray]:
+    """Equal-mass bins in which identical confidences always share a bin."""
+    order = np.argsort(confidence, kind="stable")
+    ranked = confidence[order]
+    bin_of_position = np.empty(len(order), dtype=np.int64)
+    for k, chunk in enumerate(np.array_split(np.arange(len(order)), n_bins)):
+        bin_of_position[chunk] = k
+    # a run of equal values joins the bin that holds its first member
+    label = bin_of_position[np.searchsorted(ranked, ranked, side="left")]
+    return [order[label == k] for k in np.unique(label)]
+
+
+def reliability(
+    confidence: np.ndarray,
+    correct: np.ndarray,
+    n_bins: int = 15,
+    keep_ties: bool = False,
+):
     """Mean confidence, accuracy and count of each equal-mass confidence bin."""
-    bins = equal_mass_bins(confidence, n_bins)
+    bins = (tied_bins if keep_ties else equal_mass_bins)(confidence, n_bins)
     mean_confidence = np.array([confidence[b].mean() for b in bins])
     accuracy = np.array([correct[b].mean() for b in bins])
     return mean_confidence, accuracy, np.array([len(b) for b in bins])
 
 
-def expected_calibration_error(confidence, correct, n_bins: int = 15) -> float:
-    mean_confidence, accuracy, count = reliability(confidence, correct, n_bins)
+def expected_calibration_error(
+    confidence, correct, n_bins: int = 15, keep_ties: bool = False
+) -> float:
+    """Weighted gap between accuracy and confidence; keep_ties never splits a tie."""
+    mean_confidence, accuracy, count = reliability(
+        confidence, correct, n_bins, keep_ties
+    )
     return float((count * np.abs(accuracy - mean_confidence)).sum() / count.sum())
 
 
