@@ -42,7 +42,7 @@ def write_tiny_file(path):
     mask[3, :4] = True
     zeros = np.zeros((4, 10), dtype=np.float32)
     b1 = np.array([[0, 2], [0, 1], [0, 4], [0, 1]])
-    b2 = np.array([[1, 3], [2, 3], [1, 5], [2, 3]])
+    b2 = np.array([[1, 3], [2, 3], [1, 5], [2, -1]])
     with h5py.File(path, "w") as handle:
         jets = handle.create_group("INPUTS/Jets")
         jets["MASK"] = mask
@@ -84,6 +84,12 @@ def test_a_second_event_with_a_longer_permutation(tiny):
     events = read_events(tiny, labels=True)
     # slots 0, 1, 4, 5 (pt 25, 35, 65, 55) of event 2 sit at pt ranks 5, 4, 1, 2
     assert events.targets[2].tolist() == [5, 4, 1, 2]
+
+
+def test_an_absent_target_stays_minus_one(tiny):
+    events = read_events(tiny, labels=True)
+    # event 3 has pt 10, 20, 30, 40 in slots 0 to 3, so slots 0, 2 and 1 sit at 3, 1, 2
+    assert events.targets[3].tolist() == [3, 1, 2, -1]
 
 
 def test_truth_fields_never_reach_the_arrays(tiny):

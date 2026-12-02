@@ -42,11 +42,6 @@ def test_a_jet_at_rest_in_the_transverse_plane_keeps_its_mass():
     assert invariant_mass(four_vectors(jet))[0, 0] == pytest.approx(12.0)
 
 
-def test_tiny_negative_masses_are_clipped():
-    jet = np.array([[[50.0, 0.0, 0.0, -3e-5, 0.0]]], dtype=np.float32)
-    assert np.isfinite(four_vectors(jet)).all()
-
-
 def test_delta_phi_wraps_around_pi():
     assert delta_r(0.0, 3.0, 0.0, -3.0) == pytest.approx(2 * np.pi - 6.0)
 

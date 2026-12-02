@@ -71,13 +71,13 @@ def test_four_best_mode_forbids_assignments_that_use_other_jets():
 def test_a_fitted_target_mass_is_the_median_of_the_true_pairs():
     table = assignment_table(4)
     events = []
-    for pt in (40.0, 50.0, 60.0):
+    for pt in (40.0, 50.0, 80.0):
         row = [massless(pt, 0), massless(pt, np.pi)]
         row += [massless(pt, np.pi / 2), massless(pt, -np.pi / 2)]
         events.append(row)
     jets = np.array(events, dtype=np.float32)
     truth = truth_index(table, np.array([[0, 1, 2, 3]] * 3))
-    # pair masses are 80, 80, 100, 100, 120, 120 GeV
+    # pair masses are 80, 80, 100, 100, 160, 160 GeV, with a mean of 113.3
     assert median_true_mass(jets, truth, table) == pytest.approx(100.0, abs=1e-3)
 
 

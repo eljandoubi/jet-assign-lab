@@ -33,3 +33,8 @@ def test_a_large_estimate_with_an_interval_through_zero_is_inconclusive():
 def test_improvement_is_contradicted_when_every_interval_is_below_the_threshold():
     cells = [(0.005, -0.01, 0.02), (0.01, 0.0, 0.02)]
     assert improvement(cells, 0.03) == "contradicted"
+
+
+def test_one_interval_reaching_the_threshold_blocks_a_contradiction():
+    cells = [(0.005, -0.01, 0.02), (0.05, -0.01, 0.11)]
+    assert improvement(cells, 0.03) == "inconclusive"

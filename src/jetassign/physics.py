@@ -9,7 +9,6 @@ PT, ETA, PHI, MASS, BTAG = range(5)
 def four_vectors(jets: np.ndarray) -> np.ndarray:
     """(E, px, py, pz) in float64 for jets with the columns of JET_COLUMNS."""
     pt, eta, phi, mass = (jets[..., c].astype(np.float64) for c in (PT, ETA, PHI, MASS))
-    mass = np.clip(mass, 0.0, None)
     px, py, pz = pt * np.cos(phi), pt * np.sin(phi), pt * np.sinh(eta)
     energy = np.sqrt(px**2 + py**2 + pz**2 + mass**2)
     return np.stack([energy, px, py, pz], axis=-1)
