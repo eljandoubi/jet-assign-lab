@@ -17,13 +17,14 @@ def posterior(scores: np.ndarray, legal: np.ndarray) -> np.ndarray:
 
 
 def truth_rank(scores: np.ndarray, truth: np.ndarray, legal: np.ndarray) -> np.ndarray:
-    """Rank of the true assignment, ties against it, last when it is outside."""
+    """Rank of the true assignment, ties against it, last when it cannot be ranked."""
     events = np.arange(len(scores))
     safe = np.where(truth >= 0, truth, 0)
+    rankable = (truth >= 0) & legal[events, safe]
     beats = (scores >= scores[events, safe][:, None]) & legal
     beats[events, safe] = False
     rank = 1 + beats.sum(axis=1)
-    return np.where(truth >= 0, rank, scores.shape[1] + 1)
+    return np.where(rankable, rank, scores.shape[1] + 1)
 
 
 def assignment_hits(truth: np.ndarray, table: AssignmentTable) -> np.ndarray:

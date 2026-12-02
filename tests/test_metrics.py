@@ -47,6 +47,16 @@ def test_truth_outside_the_candidate_set_ranks_last():
     assert rank[0] == 4
 
 
+def test_an_illegal_truth_is_a_miss_whatever_its_score():
+    scores = np.array([[0.4, 0.3, 0.9]])
+    legal = np.array([[True, True, False]])
+    assert truth_rank(scores, np.array([2]), legal).tolist() == [4]
+    found = outcomes(scores, np.array([2]), legal, assignment_table(4))
+    assert found.rank.tolist() == [4]
+    assert found.exact.tolist() == [False]
+    assert found.top(3).tolist() == [False]
+
+
 def test_posterior_is_a_softmax_over_legal_assignments():
     scores = np.array([[0.0, np.log(3.0), 50.0]])
     legal = np.array([[True, True, False]])
