@@ -29,6 +29,7 @@ CELLS = (
     ("scratch", "1000"),
     ("scratch", "10000"),
     ("pretrained", "1000"),
+    ("pretrained", "10000"),
 )
 
 

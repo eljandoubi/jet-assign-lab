@@ -57,7 +57,7 @@ def plans(arms, lrs: dict) -> dict:
             for seed in range(n_seeds)
             for arm in arms
         ],
-        "members": [Run("scratch", "10000", seed, lr_of("scratch")) for seed in (3, 4)],
+        "members": [Run(a, "10000", seed, lr_of(a)) for a in arms for seed in (3, 4)],
         "control": [
             Run("scratch", "10000", 0, lr_of("scratch"), labels=labels)
             for labels in ("shuffled", "random")
