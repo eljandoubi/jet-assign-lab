@@ -17,10 +17,10 @@ from jetassign.train import build_model, fit_assignment, make_data, predict_scor
 LR_GRID = (3e-4, 1e-3, 3e-3)
 # steps, batch size and evaluation interval for each label budget
 SCHEDULE = {
-    "100": (500, 100, 25),
-    "1000": (1500, 128, 50),
-    "10000": (4000, 256, 100),
-    "all": (10000, 256, 250),
+    "100": (300, 100, 20),
+    "1000": (600, 128, 25),
+    "10000": (2000, 256, 100),
+    "all": (3000, 256, 150),
 }
 ENCODERS = {"pretrained": "main", "pretrained_hh": "plus-hh"}
 
@@ -51,12 +51,14 @@ def plans(arms, lrs: dict) -> dict:
             for budget in ("100", "1000", "10000", "all")
             for seed in (0, 1, 2)
             for arm in arms
+            if arm == "scratch" or budget in ("100", "1000") or seed == 0
         ],
         "members": [
             Run(arm, budget, seed, lr_of(arm))
             for budget in ("1000", "10000")
             for seed in (3, 4)
             for arm in arms
+            if arm == "scratch" or budget == "1000"
         ],
         "control": [Run("scratch", "10000", 0, lr_of("scratch"), shuffled=True)],
         "variant": [
@@ -79,6 +81,7 @@ def main() -> None:
     parser.add_argument("--ckpt", type=Path, default=Path("data/ckpt"))
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--quick", action="store_true", help="steps divided by 50")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
 
@@ -95,6 +98,8 @@ def main() -> None:
         if run.name in done and (args.ckpt / f"{run.name}.pt").exists():
             continue
         steps, batch, every = SCHEDULE[run.budget]
+        if args.quick:
+            steps, every = max(20, steps // 50), max(5, every // 50)
         budget = None if run.budget == "all" else int(run.budget)
         rows = budget_subset(study.pool_rows, budget, run.seed)
         train = subset(labelled, rows)
