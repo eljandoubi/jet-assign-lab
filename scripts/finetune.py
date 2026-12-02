@@ -17,6 +17,7 @@ from jetassign.splits import (
 )
 from jetassign.study import load_study, subset
 from jetassign.train import build_model, fit_assignment, make_data, predict_scores
+from jetassign.verdict import REGISTERED_SEEDS
 
 LR_GRID = (3e-4, 1e-3, 3e-3)
 # steps, batch size and evaluation interval for each label budget
@@ -59,8 +60,9 @@ def plans(arms, lrs: dict) -> dict:
         ],
         "members": [Run(a, "10000", seed, lr_of(a)) for a in arms for seed in (3, 4)],
         "control": [
-            Run("scratch", "10000", 0, lr_of("scratch"), labels=labels)
+            Run("scratch", "10000", seed, lr_of("scratch"), labels=labels)
             for labels in ("shuffled", "random")
+            for seed in REGISTERED_SEEDS
         ],
     }
 
