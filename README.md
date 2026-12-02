@@ -22,7 +22,7 @@ Points are means over seeds: ten at 100 and 1,000 labels, five at 10,000 labels 
 
 ### Hypotheses
 
-Thresholds are in `docs/hypotheses.md`. Estimates are in points of exact accuracy, except H4 (calibration error). H1, H3 and H5 follow the registered rule: the mean over seeds 0 to 2 and an interval from the test events. H4 uses its five-member ensemble and the same kind of interval. H2 has two rows, the registered rule and a seed-aware one over seeds 0 to 9 whose interval resamples the seeds and then the test events. They give the same verdict.
+Thresholds are in `docs/hypotheses.md`. Estimates are in points of exact accuracy, except H4 (calibration error). H1, H3 and H5 follow the registered rule: the mean over seeds 0 to 2 and an interval from the test events. H4 uses its five-member ensemble and the same kind of interval. H2 has two rows, the registered rule and a seed-aware one over seeds 0 to 9 whose interval resamples the seeds and then the test events. They give the same verdict, and so does a t interval over the ten per-seed differences, which `results/evaluate_test.json` stores next to the seed-aware interval.
 
 |  | quantity | estimate | threshold | verdict |
 |---|---|---|---|---|
