@@ -258,6 +258,7 @@ def main() -> None:
                 "verdict": improvement(triples(h2_registered), 0.03),
             },
             "seed_aware": {
+                "seeds": h2_seed_aware["100"]["seeds"],
                 "interval": "two-stage bootstrap over seeds and test events",
                 "cells": h2_seed_aware,
                 "verdict": improvement(triples(h2_seed_aware), 0.03),
