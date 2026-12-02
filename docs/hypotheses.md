@@ -42,8 +42,12 @@ Threshold: within 0.03 of chance. Supported if the whole interval lies between -
 
 ## Not hypotheses
 
-The pretrained arm at 10,000 and all labels, the second pretraining corpus that adds HH events, the boosted-tree scorer at each budget, per-Higgs accuracy and top-2 accuracy, the Brier score, the reliability curves and the selective accuracy are reported without a threshold.
+The pretrained arm at 10,000 and all labels, the boosted-tree scorer at each budget, per-Higgs accuracy and top-2 accuracy, the Brier score, the reliability curves and the selective accuracy are reported without a threshold.
 
 ## Changes
 
 2026-12-02, before any test event was scored: three diagnostics were added next to H5 and H5 itself is unchanged. They are a model trained on random legal labels, the exact accuracy of always naming the most frequent true assignment for the jet count, and the exact accuracy of untrained networks. Shuffling labels among events keeps the label prior, so a model could score above the exact chance level on a shuffled-label control without learning anything about the events. The diagnostics measure that effect.
+
+2026-12-02, after the first test scoring and before the corrected runs were scored: the registered estimator for H2 averages seeds 0, 1 and 2 and resamples test events only, so its interval ignores the spread between seeds (at 100 labels the three seed differences of the first runs were +0.0, +3.0 and +4.0 points). It stays the registered rule, with its text, its quantity and its threshold of 0.03 unchanged. A seed-aware verdict is added next to it. It uses seeds 0 to 9 at both budgets, forms the paired difference for each seed, and takes a percentile interval from 2,000 resamples that draw the seeds first and then the test events. Both verdicts are reported, and the seed-aware one is named first when they differ. The accuracy and difference tables use the seed-aware interval as well.
+
+2026-12-02, same date: the masked-jet pretraining of the first runs hid 20 to 30 percent of the jets of an event under one shared mask token, so the hidden jets of one event received identical predictions. The pretraining now hides one real jet per event. It was run again on the same corpus with the same number of steps, and every pretrained arm was run again with the same rules for the learning rate and the stopping step. H2 is judged on these runs only. The first version is not reported, and the second pretraining corpus that added HH events was dropped with it.
