@@ -1,5 +1,9 @@
 """Verdict rules for the pre-registered hypotheses."""
 
+REGISTERED_SEEDS = (0, 1, 2)
+# the thresholds written in docs/hypotheses.md: differences, an error and a band
+THRESHOLDS = {"H1": 0.10, "H2": 0.03, "H3": 0.10, "H4": 0.05, "H5": 0.03}
+
 
 def at_least(low: float, high: float, threshold: float) -> str:
     """Supported when the interval reaches the threshold, contradicted below it."""
