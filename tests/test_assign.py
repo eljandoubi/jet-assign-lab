@@ -3,6 +3,7 @@ import pytest
 
 from jetassign.assign import (
     assignment_table,
+    attainable_chance,
     chance_level,
     legal_counts,
     legal_mask,
@@ -60,3 +61,13 @@ def test_legal_counts_and_chance_level():
     n_jets = np.array([4, 5, 9])
     assert legal_counts(n_jets, 5).tolist() == [3, 15, 15]
     assert chance_level(np.array([4, 5]), 5) == pytest.approx((1 / 3 + 1 / 15) / 2)
+
+
+def test_attainable_chance_gives_nothing_to_events_with_the_truth_outside():
+    n_jets = np.array([4, 5, 5])
+    truth = np.array([0, -1, 3])
+    got = attainable_chance(n_jets, truth, 5)
+    assert got.tolist() == pytest.approx([1 / 3, 0.0, 1 / 15])
+    # the registered formula credits the middle event with 1 / 15 as well
+    assert got.mean() == pytest.approx(2 / 15)
+    assert chance_level(n_jets, 5) == pytest.approx(7 / 45)

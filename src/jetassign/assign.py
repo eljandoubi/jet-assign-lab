@@ -72,3 +72,8 @@ def legal_counts(n_jets: np.ndarray, n_max: int) -> np.ndarray:
 def chance_level(n_jets: np.ndarray, n_max: int) -> float:
     """Mean over events of one divided by the number of legal assignments."""
     return float(np.mean(1.0 / legal_counts(n_jets, n_max)))
+
+
+def attainable_chance(n_jets: np.ndarray, truth: np.ndarray, n_max: int) -> np.ndarray:
+    """Chance of each event, zero when the true assignment is outside the set."""
+    return np.where(np.asarray(truth) >= 0, 1.0 / legal_counts(n_jets, n_max), 0.0)
