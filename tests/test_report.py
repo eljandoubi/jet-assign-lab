@@ -34,19 +34,23 @@ def test_markdown_table_has_a_header_a_rule_and_rows():
 def test_controls_table_lists_chance_prior_and_trained_controls():
     found = {
         "chance": 0.005,
+        "chance_attainable": 0.0049,
         "diagnostics": {
             "label_prior": 0.2,
             "untrained_network": [0.1, 0.25],
             "shuffled_labels": 0.15,
+            "shuffled_labels_per_seed": [0.14, 0.15, 0.16],
             "random_labels": 0.006,
+            "random_labels_per_seed": [0.006, 0.006, 0.006],
         },
     }
     lines = report.controls_table(found).splitlines()
-    assert lines[2].endswith("| 0.50 |")
-    assert lines[3].endswith("| 20.00 |")
-    assert lines[4].endswith("| 10.0 to 25.0 |")
-    assert lines[5].endswith("| 15.00 |")
-    assert lines[6].endswith("| 0.60 |")
+    assert lines[2].endswith("| 0.500 |  |")
+    assert lines[3].endswith("| 0.490 |  |")
+    assert lines[4].endswith("| 20.00 |  |")
+    assert lines[5].endswith("| 10.0 to 25.0 |  |")
+    assert lines[6].endswith("| 15.00 | 14.0 to 16.0 (3) |")
+    assert lines[7].endswith("| 0.60 | 0.6 (3) |")
 
 
 def test_verdict_table_lists_each_hypothesis_with_its_verdict():
@@ -63,6 +67,30 @@ def test_verdict_table_lists_each_hypothesis_with_its_verdict():
     lines = report.verdict_table({"hypotheses": found}, None).splitlines()
     assert (
         lines[2] == "| H1 | q | +12.0 [+11.0, +13.0] | at least 10 points | supported |"
+    )
+
+
+def test_h5_names_its_seeds_and_h4_gives_both_calibration_errors():
+    interval = {"mean": 0.2, "low": 0.19, "high": 0.21, "verdict": "contradicted"}
+    five = {**interval, "quantity": "q5", "bound": 0.03, "seeds": [0, 1, 2]}
+    four = {
+        "quantity": "q4",
+        "threshold": 0.05,
+        "mean": 0.023,
+        "low": 0.019,
+        "high": 0.028,
+        "verdict": "supported",
+        "ece_ties_together": {"mean": 0.024, "low": 0.02, "high": 0.03},
+    }
+    ens = {"hypotheses": {"H4": four}}
+    lines = report.verdict_table({"hypotheses": {"H5": five}}, ens).splitlines()
+    assert lines[2] == (
+        "| H4 | q4 | 0.023 [0.019, 0.028]; ties together 0.024 [0.020, 0.030] "
+        "| at most 0.05 | supported |"
+    )
+    assert lines[3] == (
+        "| H5 | q5, seeds 0 to 2 | +20.0 [+19.0, +21.0] | within 3 points "
+        "| contradicted |"
     )
 
 
@@ -127,6 +155,7 @@ def test_calibration_table_gives_the_member_ranges_next_to_the_ensemble():
             "exact": 0.65,
             "top3": 0.86,
             "ece": {"mean": 0.03, "low": 0.025, "high": 0.035},
+            "ece_ties_together": {"mean": 0.031, "low": 0.026, "high": 0.036},
             "brier": {"mean": 0.474},
             "reliability": {
                 "confidence": [0.3, 0.6, 0.9],
@@ -137,7 +166,8 @@ def test_calibration_table_gives_the_member_ranges_next_to_the_ensemble():
     row = report.calibration_table({"cells": {"scratch_n1000": cell}}).splitlines()[2]
     assert row == (
         "| scratch, 1,000 labels | 65.0 | 86.0 | 0.010 to 0.020 "
-        "| 0.030 [0.025, 0.035] | 0.400 to 0.500 | 0.474 | 2 of 3 |"
+        "| 0.030 [0.025, 0.035] | 0.031 [0.026, 0.036] | 0.400 to 0.500 "
+        "| 0.474 | 2 of 3 |"
     )
 
 
@@ -163,3 +193,41 @@ def test_error_bars_run_from_the_lowest_to_the_highest_seed():
     assert xs == [200.0]
     assert ys == pytest.approx([51.0])
     assert yerr[0] == pytest.approx([1.0]) and yerr[1] == pytest.approx([2.0])
+
+
+def test_the_accuracy_table_gives_both_chances_and_the_normaliser_rows():
+    metrics = ("exact", "per_higgs", "top2", "top3")
+    cell = {m: {"mean": 0.5, "low": 0.49, "high": 0.51} for m in metrics}
+    cell.update(per_seed_exact=[0.5, 0.51], seeds=[0, 1])
+    ev = {
+        "chance": 0.078,
+        "chance_attainable": 0.077951,
+        "reference": {"mass": {"m": cell}, "boosted_trees": {}},
+        "cells": {},
+        "normaliser_check": {"100": {"labelled_normaliser": cell}},
+    }
+    lines = report.headline_table(ev).splitlines()
+    assert lines[2].startswith("| chance, registered formula | 7.800 |")
+    assert lines[3].startswith(
+        "| chance, no credit outside the candidate set | 7.795 |"
+    )
+    assert lines[5] == (
+        "| scratch, 100 labels, normaliser from the labelled events "
+        "| 50.0 [49.0, 51.0] | 50.0 | 50.0 | 50.0 | 50.0 to 51.0 (2) |"
+    )
+
+
+def test_the_paired_table_ends_with_the_normaliser_difference():
+    entry = {
+        "mean": 0.001,
+        "low": -0.002,
+        "high": 0.004,
+        "per_seed": [-0.001, 0.003],
+        "seeds": [0, 1],
+    }
+    ev = {"paired": {}, "normaliser_check": {"1000": {"difference": entry}}}
+    lines = report.paired_table(ev).splitlines()
+    assert lines[2] == (
+        "| scratch with the normaliser of its labelled events minus scratch "
+        "| 1,000 | +0.1 [-0.2, +0.4] | -0.1 to +0.3 (2) |"
+    )

@@ -114,6 +114,10 @@ def seeds_text(cell: dict) -> str:
     return f"{spread(cell['per_seed_exact'])} ({len(cell['seeds'])})"
 
 
+def difference_seeds(entry: dict) -> str:
+    return f"{spread_points(entry['per_seed'])} ({len(entry['seeds'])})"
+
+
 def headline_table(ev: dict) -> str:
     def row(label, cell, seeds=""):
         values = [pct(cell["exact"])] + [
@@ -121,7 +125,12 @@ def headline_table(ev: dict) -> str:
         ]
         return [label, *values, seeds]
 
-    rows = [["chance", f"{100 * ev['chance']:.2f}", "", "", "", ""]]
+    rows = [["chance, registered formula", f"{100 * ev['chance']:.3f}", "", "", "", ""]]
+    if "chance_attainable" in ev:
+        attainable = f"{100 * ev['chance_attainable']:.3f}"
+        rows.append(
+            ["chance, no credit outside the candidate set", attainable, "", "", "", ""]
+        )
     for name, cell in ev["reference"]["mass"].items():
         rows.append(row(f"mass pairing, {name}", cell))
     for budget, cell in ev["reference"]["boosted_trees"].items():
@@ -133,6 +142,12 @@ def headline_table(ev: dict) -> str:
             if cell:
                 label_of = f"{label}, {SIZES[budget]} labels"
                 rows.append(row(label_of, cell, seeds_text(cell)))
+    for budget, found in ev.get("normaliser_check", {}).items():
+        cell = found["labelled_normaliser"]
+        label_of = (
+            f"scratch, {SIZES[budget]} labels, normaliser from the labelled events"
+        )
+        rows.append(row(label_of, cell, seeds_text(cell)))
     head = [
         "method",
         "exact, % [95% interval]",
@@ -156,8 +171,11 @@ def paired_table(ev: dict) -> str:
             entry = ev["paired"].get(budget, {}).get(key)
             if not entry:
                 continue
-            seeds = f"{spread_points(entry['per_seed'])} ({len(entry['seeds'])})"
-            rows.append([label, SIZES[budget], points(entry), seeds])
+            rows.append([label, SIZES[budget], points(entry), difference_seeds(entry)])
+    for budget, found in ev.get("normaliser_check", {}).items():
+        entry = found["difference"]
+        label = "scratch with the normaliser of its labelled events minus scratch"
+        rows.append([label, SIZES[budget], points(entry), difference_seeds(entry)])
     head = [
         "difference in exact accuracy",
         "labels",
@@ -199,30 +217,62 @@ def verdict_table(ev: dict, ens) -> str:
         if name == "H2":
             rows += h2_rows(h, limit)
             continue
+        quantity = h["quantity"]
         if name == "H4":
             estimate = f"{h['mean']:.3f} [{h['low']:.3f}, {h['high']:.3f}]"
+            if "ece_ties_together" in h:
+                tied = h["ece_ties_together"]
+                tied_text = (
+                    f"{tied['mean']:.3f} [{tied['low']:.3f}, {tied['high']:.3f}]"
+                )
+                estimate += f"; ties together {tied_text}"
         else:
             estimate = points(h)
-        rows.append([name, h["quantity"], estimate, limit, h["verdict"]])
+            if "seeds" in h:
+                quantity += f", {seed_range(h['seeds'])}"
+        rows.append([name, quantity, estimate, limit, h["verdict"]])
     return table(["", "quantity", "estimate", "threshold", "verdict"], rows)
 
 
 def controls_table(ev: dict) -> str:
     found = ev["diagnostics"]
+
+    def seeds(values: list[float]) -> str:
+        return f"{spread(values)} ({len(values)})"
+
     rows = [
-        ["chance, mean of 1 over the legal assignments", f"{100 * ev['chance']:.2f}"],
+        [
+            "chance, mean of 1 over the legal assignments",
+            f"{100 * ev['chance']:.3f}",
+            "",
+        ]
+    ]
+    if "chance_attainable" in ev:
+        attainable = f"{100 * ev['chance_attainable']:.3f}"
+        rows.append(["chance, no credit outside the candidate set", attainable, ""])
+    rows += [
         [
             "most frequent true assignment per jet count",
             f"{100 * found['label_prior']:.2f}",
+            "",
         ],
-        ["untrained network, seeds 0 to 2", spread(found["untrained_network"])],
-        ["trained on shuffled labels", f"{100 * found['shuffled_labels']:.2f}"],
+        ["untrained network, seeds 0 to 2", spread(found["untrained_network"]), ""],
+        [
+            "trained on shuffled labels",
+            f"{100 * found['shuffled_labels']:.2f}",
+            seeds(found["shuffled_labels_per_seed"]),
+        ],
     ]
     if "random_labels" in found:
         rows.append(
-            ["trained on random legal labels", f"{100 * found['random_labels']:.2f}"]
+            [
+                "trained on random legal labels",
+                f"{100 * found['random_labels']:.2f}",
+                seeds(found["random_labels_per_seed"]),
+            ]
         )
-    return table(["control", "exact accuracy, %"], rows)
+    head = ["control", "exact accuracy, %", "seeds, lowest to highest (number)"]
+    return table(head, rows)
 
 
 def calibration_table(ens: dict) -> str:
@@ -235,6 +285,7 @@ def calibration_table(ens: dict) -> str:
         pairs = zip(curve["accuracy"], curve["confidence"], strict=True)
         above = sum(a > c for a, c in pairs)
         ece = e["ece"]
+        tied = e["ece_ties_together"]
         brier = e["brier"]["mean"]
         rows.append(
             [
@@ -243,6 +294,7 @@ def calibration_table(ens: dict) -> str:
                 f"{100 * e['top3']:.1f}",
                 singles,
                 f"{ece['mean']:.3f} [{ece['low']:.3f}, {ece['high']:.3f}]",
+                f"{tied['mean']:.3f} [{tied['low']:.3f}, {tied['high']:.3f}]",
                 brier_singles,
                 f"{brier:.3f}",
                 f"{above} of {len(curve['accuracy'])}",
@@ -254,6 +306,7 @@ def calibration_table(ens: dict) -> str:
         "top-3, %",
         "ECE of members",
         "ECE",
+        "ECE, ties together",
         "Brier of members",
         "Brier",
         "bins above the diagonal",
