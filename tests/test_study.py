@@ -1,0 +1,78 @@
+import numpy as np
+import pytest
+
+from jetassign.assign import assignment_table, truth_index
+from jetassign.data import Events, fit_normaliser, save_events, save_normaliser
+from jetassign.metrics import headline, load_outcomes, outcomes, save_outcomes
+from jetassign.study import load_study, load_test, subset
+
+
+def hand_made_outcomes():
+    table = assignment_table(5)
+    pair_a = truth_index(table, np.array([[0, 1, 2, 3]]))[0]
+    pair_b = truth_index(table, np.array([[0, 1, 2, 4]]))[0]
+    scores = np.zeros((3, table.size))
+    scores[0, pair_a] = 5.0
+    scores[1, pair_b], scores[1, pair_a] = 5.0, 3.0
+    truth = np.array([pair_a, pair_a, -1])
+    return outcomes(scores, truth, np.ones_like(scores, dtype=bool), table)
+
+
+def test_outcomes_on_three_hand_made_events():
+    result = hand_made_outcomes()
+    assert result.rank.tolist() == [1, 2, 16]
+    assert result.pairs.tolist() == [2, 1, 0]
+    first = np.exp(5) / (np.exp(5) + 14)
+    second = np.exp(5) / (np.exp(5) + np.exp(3) + 13)
+    assert result.confidence[:2].tolist() == pytest.approx([first, second])
+
+
+def test_headline_numbers_follow_from_the_ranks():
+    shown = headline(hand_made_outcomes())
+    assert shown["exact"] == pytest.approx(1 / 3)
+    assert shown["top2"] == pytest.approx(2 / 3)
+    assert shown["top3"] == pytest.approx(2 / 3)
+    assert shown["per_higgs"] == pytest.approx((2 + 1 + 0) / 2 / 3)
+
+
+def test_outcomes_round_trip(tmp_path):
+    result = hand_made_outcomes()
+    save_outcomes(tmp_path / "o.npz", result)
+    again = load_outcomes(tmp_path / "o.npz")
+    assert np.array_equal(again.rank, result.rank)
+    assert np.array_equal(again.pairs, result.pairs)
+    assert np.allclose(again.confidence, result.confidence)
+
+
+def write_tiny_npz(folder):
+    jets = np.zeros((4, 10, 5), dtype=np.float32)
+    jets[:, :6, 0] = [90, 80, 70, 60, 50, 40]
+    jets[:, :6, 3] = 5.0
+    targets = np.array([[0, 1, 2, 3], [0, 2, 1, 3], [0, 1, 2, 4], [0, 1, 2, 9]])
+    events = Events(
+        jets,
+        np.full(4, 6),
+        np.arange(4),
+        targets,
+        np.array([True, True, True, False]),
+    )
+    save_events(folder / "hh_train.npz", events)
+    save_events(folder / "hh_test.npz", events)
+    save_normaliser(folder / "normaliser.npz", fit_normaliser(jets, events.n_jets))
+
+
+def test_study_splits_the_matched_events_inside_the_candidate_set(tmp_path):
+    write_tiny_npz(tmp_path)
+    study = load_study(tmp_path, n_max=5, n_valid=1)
+    assert study.table.size == 15
+    assert len(study.valid_rows) == 1 and len(study.pool_rows) == 2
+    assert len(study.labelled.truth) == 3
+    assert not set(study.valid_rows) & set(study.pool_rows)
+
+
+def test_test_events_keep_the_ones_outside_the_candidate_set(tmp_path):
+    write_tiny_npz(tmp_path)
+    test = load_test(tmp_path, load_study(tmp_path, n_max=4, n_valid=1).table)
+    assert test.truth.tolist()[0] >= 0
+    assert (test.truth < 0).sum() == 1
+    assert len(subset(test, np.array([0, 2])).truth) == 2

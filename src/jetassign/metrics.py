@@ -1,6 +1,7 @@
 """Accuracy, top-k, calibration and bootstrap intervals for assignment scores."""
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -80,3 +81,52 @@ def bootstrap_ci(
     stats = np.array([statistic(values[rng.integers(0, n, n)]) for _ in range(n_boot)])
     low, high = np.percentile(stats, [50 * (1 - level), 50 * (1 + level)])
     return float(statistic(values)), float(low), float(high)
+
+
+@dataclass
+class Outcomes:
+    """Per-event results of one method: rank of the truth, true pairs, confidence."""
+
+    rank: np.ndarray
+    pairs: np.ndarray
+    confidence: np.ndarray
+
+    @property
+    def exact(self) -> np.ndarray:
+        return self.rank == 1
+
+    def top(self, k: int) -> np.ndarray:
+        return self.rank <= k
+
+    @property
+    def per_higgs(self) -> np.ndarray:
+        return self.pairs / 2.0
+
+
+def outcomes(scores, truth, legal, table: AssignmentTable) -> Outcomes:
+    prob = posterior(scores, legal)
+    return Outcomes(
+        truth_rank(scores, truth, legal),
+        correct_pairs(scores.argmax(axis=1), truth, table),
+        prob.max(axis=1),
+    )
+
+
+def headline(result: Outcomes) -> dict:
+    return {
+        "exact": float(result.exact.mean()),
+        "per_higgs": float(result.per_higgs.mean()),
+        "top2": float(result.top(2).mean()),
+        "top3": float(result.top(3).mean()),
+    }
+
+
+def save_outcomes(path, result: Outcomes) -> None:
+    np.savez_compressed(
+        path, rank=result.rank, pairs=result.pairs, confidence=result.confidence
+    )
+
+
+def load_outcomes(path) -> Outcomes:
+    with np.load(path) as data:
+        return Outcomes(data["rank"], data["pairs"], data["confidence"])
