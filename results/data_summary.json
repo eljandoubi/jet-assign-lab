@@ -1,9 +1,5 @@
 {
   "coverage_rule": "smallest N with a share of at least 0.985 on hh_train",
-  "hh_outside": {
-    "events_in_file": 1149438,
-    "events_in_subset": 300000
-  },
   "hh_test": {
     "coverage": {
       "4": 0.365423125417192,
