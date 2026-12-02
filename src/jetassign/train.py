@@ -193,12 +193,21 @@ def pretrain(encoder: JetEncoder, x, pad, steps, batch_size, lr, seed, log_every
     return model, log
 
 
+def fitted_constant(x, pad) -> torch.Tensor:
+    """Constant with the least masked loss: the mean over events of the mean jet."""
+    real = ~pad
+    per_event = (x * real[..., None]).sum(dim=1) / real.sum(dim=1, keepdim=True)
+    return per_event.mean(dim=0, dtype=torch.float64).float()
+
+
 @torch.no_grad()
-def masked_eval(model: MaskedJetModel, x, pad, seed=0, batch_size=2048) -> dict:
-    """Masked loss on fixed masks, against the zero vector and the visible mean."""
+def masked_eval(
+    model: MaskedJetModel, x, pad, constant, seed=0, batch_size=2048
+) -> dict:
+    """Masked loss on fixed masks, against three constant guesses of the hidden jet."""
     model.eval()
     generator = torch.Generator().manual_seed(seed)
-    learned = constant = visible_mean = count = 0.0
+    learned = zero = fitted = visible_mean = count = 0.0
     for start in range(0, len(x), batch_size):
         xb, pb = x[start : start + batch_size], pad[start : start + batch_size]
         hidden = hide_one_jet(pb, generator)
@@ -208,12 +217,14 @@ def masked_eval(model: MaskedJetModel, x, pad, seed=0, batch_size=2048) -> dict:
         total = (xb * visible[..., None]).sum(dim=1)
         average = total / visible.sum(dim=1, keepdim=True)
         learned += ((predicted - target) ** 2).mean(dim=-1).sum().item()
-        constant += (target**2).mean(dim=-1).sum().item()
+        zero += (target**2).mean(dim=-1).sum().item()
+        fitted += ((constant - target) ** 2).mean(dim=-1).sum().item()
         visible_mean += ((average - target) ** 2).mean(dim=-1).sum().item()
         count += len(target)
     return {
         "model": learned / count,
-        "constant_mean": constant / count,
+        "zero_vector": zero / count,
+        "fitted_constant": fitted / count,
         "visible_mean": visible_mean / count,
         "hidden_jets": int(count),
     }

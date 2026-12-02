@@ -9,7 +9,7 @@ import torch
 from jetassign.data import load_events, load_normaliser, model_inputs
 from jetassign.model import JetEncoder, MaskedJetModel, count_parameters
 from jetassign.study import prepared_n_max
-from jetassign.train import masked_eval, pretrain
+from jetassign.train import fitted_constant, masked_eval, pretrain
 
 CORPUS = ("hhh_train", "qcd_train")
 SANITY = ("hhh_test", "qcd_test")
@@ -42,6 +42,7 @@ def main() -> None:
     parts = [tensors(args.npz / f"{n}.npz", normaliser, n_max) for n in CORPUS]
     x = torch.cat([part[0] for part in parts])
     pad = torch.cat([part[1] for part in parts])
+    constant = fitted_constant(x, pad)
 
     torch.manual_seed(args.seed)
     encoder = JetEncoder()
@@ -54,8 +55,8 @@ def main() -> None:
     for name in SANITY:
         xs, ps = tensors(args.npz / f"{name}.npz", normaliser, n_max)
         sanity[name] = {
-            **masked_eval(model, xs, ps),
-            "untrained": masked_eval(untrained, xs, ps)["model"],
+            **masked_eval(model, xs, ps, constant),
+            "untrained": masked_eval(untrained, xs, ps, constant)["model"],
         }
     record = {
         "corpus": list(CORPUS),
@@ -67,6 +68,7 @@ def main() -> None:
         "seed": args.seed,
         "threads": args.threads,
         "encoder_parameters": count_parameters(encoder),
+        "fitted_constant": constant.tolist(),
         "masked_loss": sanity,
         "log": log,
     }

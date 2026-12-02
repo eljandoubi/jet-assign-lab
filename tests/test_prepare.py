@@ -46,6 +46,14 @@ def test_pretraining_uses_the_stored_width_and_refuses_another(prepared, monkeyp
     run(monkeypatch, pretrain, *folder, "--steps", "2", "--batch", "2")
     record = json.loads((prepared / "results" / "pretrain.json").read_text())
     assert record["n_max"] == 6
+    assert len(record["fitted_constant"]) == 6
+    assert set(record["masked_loss"]["hhh_test"]) >= {
+        "model",
+        "untrained",
+        "zero_vector",
+        "fitted_constant",
+        "visible_mean",
+    }
 
 
 def test_the_slot_table_uses_the_stored_width_and_refuses_another(

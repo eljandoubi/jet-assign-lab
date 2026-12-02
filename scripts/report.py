@@ -93,7 +93,8 @@ def pretrain_table(results: Path) -> str:
             name,
             f"{loss['model']:.3f}",
             f"{loss['untrained']:.3f}",
-            f"{loss['constant_mean']:.3f}",
+            f"{loss['zero_vector']:.3f}",
+            f"{loss['fitted_constant']:.3f}",
             f"{loss['visible_mean']:.3f}",
         ]
         for name, loss in record["masked_loss"].items()
@@ -102,7 +103,8 @@ def pretrain_table(results: Path) -> str:
         "evaluated on",
         "pretrained",
         "untrained",
-        "predict the mean",
+        "zero vector (the HH mean)",
+        "constant fitted on HHH and QCD training jets",
         "mean of the visible jets",
     ]
     return table(head, rows)

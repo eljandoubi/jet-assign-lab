@@ -12,6 +12,7 @@ from jetassign.train import (
     AssignmentData,
     build_model,
     fit_assignment,
+    fitted_constant,
     hide_one_jet,
     learning_rate_factor,
     make_data,
@@ -89,30 +90,44 @@ def test_masked_loss_averages_the_squared_error_over_the_hidden_jets_only():
     assert masked_loss(Fixed(output), x, pad, hidden).item() == pytest.approx(4.5)
 
 
-def test_masked_eval_compares_the_model_with_the_zero_vector_and_the_visible_mean():
+def test_masked_eval_compares_the_model_with_three_constant_guesses():
     x = torch.tensor([[[1.0, 0.0], [3.0, 0.0], [5.0, 0.0], [0.0, 0.0]]] * 40)
     pad = torch.zeros(40, 4, dtype=torch.bool)
     pad[:, 3] = True
     output = torch.full_like(x, 2.0)
+    constant = torch.tensor([3.0, 1.0])
     hidden = hide_one_jet(pad, torch.Generator().manual_seed(0))
     counts = {t: int((x[hidden][:, 0] == t).sum()) for t in (1.0, 3.0, 5.0)}
     assert sum(counts.values()) == 40 and min(counts.values()) > 0
     # hidden first feature t gives these mean squared errors over the two features:
-    # model (2 - t)^2 and 4, zero t^2 and 0, visible mean ((9 - t) / 2 - t)^2 and 0
+    # model (2 - t)^2 and 4, zero t^2 and 0, constant (3 - t)^2 and 1, and the
+    # visible mean ((9 - t) / 2 - t)^2 and 0
     model = {1.0: (1 + 4) / 2, 3.0: (1 + 4) / 2, 5.0: (9 + 4) / 2}
     zero = {1.0: 1 / 2, 3.0: 9 / 2, 5.0: 25 / 2}
+    fixed = {1.0: (4 + 1) / 2, 3.0: (0 + 1) / 2, 5.0: (4 + 1) / 2}
     mean = {1.0: 9 / 2, 3.0: 0.0, 5.0: 9 / 2}
-    found = masked_eval(Fixed(output), x, pad, seed=0)
+    found = masked_eval(Fixed(output), x, pad, constant, seed=0)
     assert found["hidden_jets"] == 40
     assert found["model"] == pytest.approx(
         sum(counts[t] * model[t] for t in counts) / 40
     )
-    assert found["constant_mean"] == pytest.approx(
+    assert found["zero_vector"] == pytest.approx(
         sum(counts[t] * zero[t] for t in counts) / 40
+    )
+    assert found["fitted_constant"] == pytest.approx(
+        sum(counts[t] * fixed[t] for t in counts) / 40
     )
     assert found["visible_mean"] == pytest.approx(
         sum(counts[t] * mean[t] for t in counts) / 40
     )
+
+
+def test_the_fitted_constant_weights_every_event_once_whatever_its_jet_count():
+    x = torch.tensor([[[1.0, 0.0], [3.0, 0.0]], [[10.0, 2.0], [99.0, 99.0]]])
+    pad = torch.tensor([[False, False], [False, True]])
+    # the events have mean jets (2, 0) and (10, 2), the mean of all three jets is
+    # (14 / 3, 2 / 3)
+    assert fitted_constant(x, pad).tolist() == pytest.approx([6.0, 1.0])
 
 
 def test_masked_pretraining_recovers_features_shared_by_all_jets():
@@ -123,9 +138,9 @@ def test_masked_pretraining_recovers_features_shared_by_all_jets():
     encoder = JetEncoder(d_model=16, layers=1, heads=2, ff=32)
     model, log = pretrain(encoder, x, pad, 300, 64, 3e-3, seed=0, log_every=100)
     assert [row["step"] for row in log] == [100, 200, 300]
-    result = masked_eval(model, x, pad)
-    assert result["constant_mean"] > 0.8
-    assert result["model"] < 0.5 * result["constant_mean"]
+    result = masked_eval(model, x, pad, torch.zeros(6))
+    assert result["zero_vector"] > 0.8
+    assert result["model"] < 0.5 * result["zero_vector"]
 
 
 def test_masked_pretraining_learns_to_negate_the_other_jet():
@@ -136,9 +151,9 @@ def test_masked_pretraining_learns_to_negate_the_other_jet():
     torch.manual_seed(0)
     encoder = JetEncoder(d_model=16, layers=1, heads=2, ff=32)
     model, _ = pretrain(encoder, x, pad, 400, 64, 3e-3, seed=0)
-    result = masked_eval(model, x, pad)
+    result = masked_eval(model, x, pad, torch.zeros(6))
     assert result["visible_mean"] > 3.0
-    assert result["model"] < 0.3 * result["constant_mean"]
+    assert result["model"] < 0.3 * result["zero_vector"]
 
 
 def test_build_model_loads_the_encoder_and_keeps_the_seeded_head():

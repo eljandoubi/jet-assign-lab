@@ -146,13 +146,15 @@ def test_slot_table_lists_one_row_per_slot():
     assert lines.splitlines()[2:] == ["| 0 | 60.0 | 80.0 |", "| 1 | 15.0 | 2.5 |"]
 
 
-def test_pretraining_table_shows_both_constant_predictors(tmp_path):
-    loss = {"model": 0.54, "untrained": 1.04, "constant_mean": 0.987}
+def test_pretraining_table_shows_the_zero_vector_and_the_fitted_constant(tmp_path):
+    loss = {"model": 0.54, "untrained": 1.04, "zero_vector": 0.987}
+    loss["fitted_constant"] = 0.95
     loss["visible_mean"] = 1.129
     (tmp_path / "pretrain.json").write_text(json.dumps({"masked_loss": {"a": loss}}))
-    assert report.pretrain_table(tmp_path).splitlines()[2] == (
-        "| a | 0.540 | 1.040 | 0.987 | 1.129 |"
-    )
+    lines = report.pretrain_table(tmp_path).splitlines()
+    assert lines[2] == "| a | 0.540 | 1.040 | 0.987 | 0.950 | 1.129 |"
+    assert "zero vector (the HH mean)" in lines[0]
+    assert "constant fitted on HHH and QCD training jets" in lines[0]
 
 
 def test_error_bars_run_from_the_lowest_to_the_highest_seed():
